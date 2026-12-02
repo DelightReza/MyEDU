@@ -24,28 +24,40 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -220,12 +232,34 @@ fun AppContent(vm: MainViewModel) {
         AnimatedVisibility(
             visible = vm.appState == "STARTUP",
             enter = EnterTransition.None,
-            exit = fadeOut(tween(400)),
+            exit = fadeOut(tween(420)),
             modifier = Modifier.fillMaxSize()
         ) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    OshSuLogo(modifier = Modifier.width(220.dp), themeMode = vm.themeMode)
+            val primary = MaterialTheme.colorScheme.primary
+            val tertiary = MaterialTheme.colorScheme.tertiary
+            val bg = MaterialTheme.colorScheme.background
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                primary.copy(alpha = 0.14f),
+                                bg,
+                                tertiary.copy(alpha = 0.10f)
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    OshSuLogo(modifier = Modifier.width(220.dp).height(88.dp), themeMode = vm.themeMode)
+                    Spacer(Modifier.height(28.dp))
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.5.dp,
+                        color = primary
+                    )
                 }
             }
         }
@@ -236,33 +270,93 @@ fun AppContent(vm: MainViewModel) {
             val release = vm.updateAvailableRelease!!
             AlertDialog(
                 onDismissRequest = { vm.updateAvailableRelease = null; vm.cancelUpdate(context) },
-                title = { Text(stringResource(R.string.update_available_title), fontWeight = FontWeight.Bold) },
+                shape = RoundedCornerShape(28.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                icon = {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.SystemUpdate,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        stringResource(R.string.update_available_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 text = { 
                     Column {
-                        Text(stringResource(R.string.update_available_msg, release.tagName, release.body))
+                        Text(
+                            stringResource(R.string.update_available_msg, release.tagName, release.body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         if (vm.isUpdateDownloading) {
                             Spacer(Modifier.height(16.dp))
-                            LinearProgressIndicator(progress = vm.updateProgress, modifier = Modifier.fillMaxWidth())
-                            Spacer(Modifier.height(4.dp))
-                            Text("${(vm.updateProgress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                            LinearProgressIndicator(
+                                progress = { vm.updateProgress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "${(vm.updateProgress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 },
                 confirmButton = { 
                     if (vm.isUpdateReady) {
-                        Button(onClick = { vm.triggerInstallUpdate(context) }) { Text(stringResource(R.string.install_prompt)) }
-                    } else if (vm.isUpdateDownloading) { } else {
-                        Button(onClick = { vm.downloadUpdate(context) }) { Text(stringResource(R.string.update_btn_download)) } 
+                        Button(
+                            onClick = { vm.triggerInstallUpdate(context) },
+                            shape = RoundedCornerShape(50)
+                        ) { Text(stringResource(R.string.install_prompt)) }
+                    } else if (!vm.isUpdateDownloading) {
+                        Button(
+                            onClick = { vm.downloadUpdate(context) },
+                            shape = RoundedCornerShape(50)
+                        ) { Text(stringResource(R.string.update_btn_download)) } 
                     }
                 },
                 dismissButton = { 
-                    if (vm.isUpdateDownloading) { TextButton(onClick = { vm.cancelUpdate(context) }) { Text(stringResource(R.string.cancel)) }
-                    } else { TextButton(onClick = { vm.updateAvailableRelease = null }) { Text(stringResource(R.string.update_btn_later)) } }
+                    if (vm.isUpdateDownloading) {
+                        TextButton(onClick = { vm.cancelUpdate(context) }) { Text(stringResource(R.string.cancel)) }
+                    } else {
+                        TextButton(onClick = { vm.updateAvailableRelease = null }) { Text(stringResource(R.string.update_btn_later)) }
+                    }
                 }
             )
         }
+
+        if (vm.showAccountSwitcher) {
+            AccountSwitcherSheet(vm = vm, onDismiss = { vm.showAccountSwitcher = false })
+        }
     }
 }
+
+private data class NavDestination(
+    val index: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val labelRes: Int,
+    val testTag: String
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -286,37 +380,77 @@ fun MainAppStructure(vm: MainViewModel) {
         }
     }
 
+    val destinations = remember(vm.isGraduated) {
+        buildList {
+            add(NavDestination(0, Icons.Filled.Home, Icons.Outlined.Home, R.string.nav_home, "nav_tab_home"))
+            if (!vm.isGraduated) {
+                add(NavDestination(1, Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth, R.string.nav_schedule, "nav_tab_schedule"))
+            }
+            add(NavDestination(2, Icons.Filled.Description, Icons.Outlined.Description, R.string.nav_grades, "nav_tab_grades"))
+            add(NavDestination(3, Icons.Filled.Person, Icons.Outlined.Person, R.string.nav_profile, "nav_tab_profile"))
+        }
+    }
+
     Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets(0, 0, 0, 0)) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            MyEduPullToRefreshBox(isRefreshing = vm.isRefreshing, onRefresh = { vm.refresh() }) {
-                AnimatedContent(targetState = vm.currentTab, label = "TabContent") { targetTab ->
-                    when (targetTab) {
-                        0 -> HomeScreen(vm)
-                        1 -> if (vm.isGraduated) HomeScreen(vm) else ScheduleScreen(vm)
-                        2 -> GradesScreen(vm)
-                        3 -> ProfileScreen(vm)
+        BoxWithConstraints(Modifier.padding(padding).fillMaxSize()) {
+            val useNavRail = maxWidth >= 600.dp
+            val showNav = vm.selectedClass == null && !vm.showTranscriptScreen && !vm.showReferenceScreen && !vm.showSettingsScreen && vm.webDocumentUrl == null && !vm.showDictionaryScreen && !vm.showPersonalInfoScreen && !vm.showEditProfileScreen
+
+            Row(Modifier.fillMaxSize()) {
+                if (useNavRail && showNav) {
+                    ExpressiveNavRail(vm = vm, destinations = destinations)
+                }
+
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    MyEduPullToRefreshBox(isRefreshing = vm.isRefreshing, onRefresh = { vm.refresh() }) {
+                        AnimatedContent(
+                            targetState = vm.currentTab,
+                            transitionSpec = {
+                                fadeIn(tween(220)) + scaleIn(initialScale = 0.985f, animationSpec = tween(220)) togetherWith
+                                    fadeOut(tween(150))
+                            },
+                            label = "TabContent"
+                        ) { targetTab ->
+                            when (targetTab) {
+                                0 -> HomeScreen(vm)
+                                1 -> if (vm.isGraduated) HomeScreen(vm) else ScheduleScreen(vm)
+                                2 -> GradesScreen(vm)
+                                3 -> ProfileScreen(vm)
+                            }
+                        }
+                    }
+
+                    if (!useNavRail) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showNav,
+                            enter = slideInVertically { it } + fadeIn(),
+                            exit = slideOutVertically { it } + fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                                .padding(bottom = 16.dp, start = 16.dp, end = 16.dp)
+                        ) {
+                            FloatingNavBar(vm = vm, destinations = destinations)
+                        }
                     }
                 }
             }
             
-            val showNav = vm.selectedClass == null && !vm.showTranscriptScreen && !vm.showReferenceScreen && !vm.showSettingsScreen && vm.webDocumentUrl == null && !vm.showDictionaryScreen && !vm.showPersonalInfoScreen && !vm.showEditProfileScreen
-            AnimatedVisibility(visible = showNav, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp, start = 16.dp, end = 16.dp).windowInsetsPadding(WindowInsets.navigationBars)) { FloatingNavBar(vm) }
-            
-            AnimatedVisibility(visible = vm.showTranscriptScreen, enter = slideInHorizontally{it}, exit = slideOutHorizontally{it}, modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { TranscriptView(vm) { vm.showTranscriptScreen = false; vm.clearPdfState() } } }
-            AnimatedVisibility(visible = vm.showReferenceScreen, enter = slideInHorizontally{it}, exit = slideOutHorizontally{it}, modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { ReferenceView(vm) { vm.showReferenceScreen = false; vm.clearPdfState() } } }
-            AnimatedVisibility(visible = vm.showSettingsScreen, enter = slideInHorizontally{it}, exit = slideOutHorizontally{it}, modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { SettingsScreen(vm) { vm.showSettingsScreen = false } } }
-            AnimatedVisibility(visible = vm.showDictionaryScreen, enter = slideInHorizontally{it}, exit = slideOutHorizontally{it}, modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { DictionaryScreen(vm) { vm.showDictionaryScreen = false } } }
-            AnimatedVisibility(visible = vm.showPersonalInfoScreen, enter = slideInHorizontally{it}, exit = slideOutHorizontally{it}, modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { PersonalInfoScreen(vm, { vm.showPersonalInfoScreen = false }) } }
-            AnimatedVisibility(visible = vm.showEditProfileScreen, enter = slideInHorizontally{it}, exit = slideOutHorizontally{it}, modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { EditProfileScreen(vm, { vm.showEditProfileScreen = false }) } }
+            AnimatedVisibility(visible = vm.showTranscriptScreen, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut(), modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { TranscriptView(vm) { vm.showTranscriptScreen = false; vm.clearPdfState() } } }
+            AnimatedVisibility(visible = vm.showReferenceScreen, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut(), modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { ReferenceView(vm) { vm.showReferenceScreen = false; vm.clearPdfState() } } }
+            AnimatedVisibility(visible = vm.showSettingsScreen, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut(), modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { SettingsScreen(vm) { vm.showSettingsScreen = false } } }
+            AnimatedVisibility(visible = vm.showDictionaryScreen, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut(), modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { DictionaryScreen(vm) { vm.showDictionaryScreen = false } } }
+            AnimatedVisibility(visible = vm.showPersonalInfoScreen, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut(), modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { PersonalInfoScreen(vm, { vm.showPersonalInfoScreen = false }) } }
+            AnimatedVisibility(visible = vm.showEditProfileScreen, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut(), modifier = Modifier.fillMaxSize()) { ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { EditProfileScreen(vm, { vm.showEditProfileScreen = false }) } }
 
             if (vm.webDocumentUrl != null) {
                 val isTranscript = vm.webDocumentUrl!!.contains("Transcript", true)
                 val docTitle = if (isTranscript) stringResource(R.string.transcript) else stringResource(R.string.reference)
                 val filePrefix = if (isTranscript) stringResource(R.string.transcript_filename) else stringResource(R.string.reference_filename)
-                val cleanName = "${vm.userData?.last_name?:""} ${vm.userData?.name?:""}".trim().replace(" ", "_").replace(".", "")
+                val cleanName = "${vm.userData?.last_name ?: ""} ${vm.userData?.name ?: ""}".trim().replace(" ", "_").replace(".", "")
                 val fileName = "${cleanName}_$filePrefix.pdf"
                 
-                ThemedBackground { 
+                ThemedBackground(vm.themeMode, vm.glassmorphismEnabled) { 
                     WebDocumentScreen(
                         url = vm.webDocumentUrl!!, 
                         title = docTitle, 
@@ -332,57 +466,168 @@ fun MainAppStructure(vm: MainViewModel) {
             
             if (vm.selectedClass != null) {
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                ModalBottomSheet(onDismissRequest = { vm.selectedClass = null }, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface, dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.onSurfaceVariant) }, windowInsets = WindowInsets.statusBars) { vm.selectedClass?.let { ClassDetailsSheet(vm, it) } }
-            }
-
-            if (vm.showAccountSwitcher) {
-                AccountSwitcherSheet(vm = vm, onDismiss = { vm.showAccountSwitcher = false })
+                ModalBottomSheet(
+                    onDismissRequest = { vm.selectedClass = null },
+                    sheetState = sheetState,
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) },
+                    windowInsets = WindowInsets.statusBars
+                ) { vm.selectedClass?.let { ClassDetailsSheet(vm, it) } }
             }
         }
     }
 }
 
 @Composable
-fun FloatingNavBar(vm: MainViewModel) {
+private fun ExpressiveNavRail(
+    vm: MainViewModel,
+    destinations: List<NavDestination>
+) {
+    val containerColor = if (vm.glassmorphismEnabled) {
+        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+
+    NavigationRail(
+        containerColor = containerColor,
+        modifier = Modifier
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Spacer(Modifier.height(24.dp))
+        destinations.forEach { dest ->
+            val selected = vm.currentTab == dest.index
+            val label = stringResource(dest.labelRes)
+            NavigationRailItem(
+                selected = selected,
+                onClick = { vm.currentTab = dest.index },
+                modifier = Modifier.testTag(dest.testTag),
+                icon = {
+                    Icon(
+                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                        contentDescription = label
+                    )
+                },
+                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = NavigationRailItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun FloatingNavBar(
+    vm: MainViewModel,
+    destinations: List<NavDestination>
+) {
     val glassmorphismEnabled = vm.glassmorphismEnabled
-    // Animate glass properties so borders/transparency fade in/out rather than snapping
     val glassAlpha by animateFloatAsState(
         targetValue = if (glassmorphismEnabled) 1f else 0f,
-        animationSpec = tween(durationMillis = 700),
+        animationSpec = tween(durationMillis = 500),
         label = "NavGlassAlpha"
     )
-    val containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f - 0.7f * glassAlpha)
-    val elevation = (4f * (1f - glassAlpha)).dp
+    val baseContainer = MaterialTheme.colorScheme.surfaceContainerHigh
+    val containerColor = baseContainer.copy(alpha = 0.96f - 0.42f * glassAlpha)
+    val elevation = (8f * (1f - glassAlpha)).dp
+    val capsuleShape = RoundedCornerShape(34.dp)
 
     Surface(
         modifier = Modifier
-            .height(72.dp)
-            .widthIn(max = 400.dp)
-            .fillMaxWidth()
-            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f * glassAlpha), RoundedCornerShape(36.dp)),
-        shape = RoundedCornerShape(36.dp),
+            .height(70.dp)
+            .widthIn(max = 420.dp)
+            .fillMaxWidth(),
+        shape = capsuleShape,
         color = containerColor,
+        border = BorderStroke(
+            width = if (glassmorphismEnabled) 0.75.dp else 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (glassmorphismEnabled) 0.55f else 0.35f)
+        ),
         shadowElevation = elevation
     ) {
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-            FloatingNavItem(vm, 0, Icons.Default.Home, stringResource(R.string.nav_home))
-            if (!vm.isGraduated) {
-                FloatingNavItem(vm, 1, Icons.Default.DateRange, stringResource(R.string.nav_schedule))
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            destinations.forEach { dest ->
+                FloatingNavItem(
+                    vm = vm,
+                    destination = dest
+                )
             }
-            FloatingNavItem(vm, 2, Icons.Default.Description, stringResource(R.string.nav_grades))
-            FloatingNavItem(vm, 3, Icons.Default.Person, stringResource(R.string.nav_profile))
         }
     }
 }
 
 @Composable
-fun RowScope.FloatingNavItem(vm: MainViewModel, index: Int, icon: ImageVector, label: String) {
-    val selected = vm.currentTab == index; val selectedColor = MaterialTheme.colorScheme.primary; val unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val color by animateColorAsState(targetValue = if (selected) selectedColor else unselectedColor, label = "ColorAnim")
-    val scale by animateFloatAsState(targetValue = if (selected) 1.1f else 1.0f, label = "ScaleAnim")
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.weight(1f).fillMaxHeight().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.currentTab = index }) {
-        Icon(imageVector = icon, contentDescription = label, tint = color, modifier = Modifier.size(24.dp).scale(scale))
-        Spacer(Modifier.height(4.dp))
-        Text(text = label, fontSize = 11.sp, fontWeight = if(selected) FontWeight.Bold else FontWeight.Medium, color = color, style = MaterialTheme.typography.labelSmall)
+private fun RowScope.FloatingNavItem(
+    vm: MainViewModel,
+    destination: NavDestination
+) {
+    val selected = vm.currentTab == destination.index
+    val label = stringResource(destination.labelRes)
+
+    val pillColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+        label = "PillColor"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(200),
+        label = "ContentColor"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.06f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        label = "IconScale"
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(28.dp))
+            .background(pillColor)
+            .testTag(destination.testTag)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { vm.currentTab = destination.index }
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        Icon(
+            imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier
+                .size(22.dp)
+                .scale(iconScale)
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = contentColor,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

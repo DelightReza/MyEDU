@@ -49,8 +49,10 @@ class AccountManager(private val context: Context) {
         if (getActiveAccountId() == id) editor.remove(KEY_ACTIVE_ID)
         editor.apply()
 
-        // Clear the per-account session cache so no user data lingers on disk
+        // Clear all per-account caches so no user data lingers on disk
         getAccountPrefs(id).edit().clear().apply()
+        context.getSharedPreferences("myedu_offline_cache_$id", Context.MODE_PRIVATE).edit().clear().apply()
+        java.io.File(context.filesDir, "avatar_cache_$id.jpg").delete()
     }
 
     // ── Active account ────────────────────────────────────────────────────────

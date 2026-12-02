@@ -1,9 +1,9 @@
 package myedu.oshsu.kg.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,15 +36,14 @@ import myedu.oshsu.kg.ui.components.*
 fun HomeScreen(vm: MainViewModel) {
     val profile = vm.profileData
     var showNewsSheet by remember { mutableStateOf(false) }
-    
+
     val currentHour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
     val greetingText = when (currentHour) {
         in 4..11 -> stringResource(R.string.good_morning)
         in 12..16 -> stringResource(R.string.good_afternoon)
         else -> stringResource(R.string.good_evening)
     }
-    
-    // Using custom pull to refresh wrapper
+
     MyEduPullToRefreshBox(
         isRefreshing = vm.isRefreshing,
         onRefresh = { vm.refresh() },
@@ -56,7 +56,7 @@ fun HomeScreen(vm: MainViewModel) {
                     .widthIn(max = 840.dp),
                 contentPadding = PaddingValues(
                     top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp,
-                    bottom = 100.dp,
+                    bottom = 112.dp,
                     start = 16.dp,
                     end = 16.dp
                 )
@@ -64,23 +64,80 @@ fun HomeScreen(vm: MainViewModel) {
                 // --- HEADER SECTION ---
                 item {
                     Row(
-                        Modifier.fillMaxWidth(), 
-                        horizontalArrangement = Arrangement.SpaceBetween, 
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) { 
-                            Text(greetingText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                            Text(text = vm.customName ?: vm.userData?.name ?: stringResource(R.string.student_default), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis) 
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
+                            Text(
+                                text = greetingText,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = vm.customName ?: vm.userData?.name ?: stringResource(R.string.student_default),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            OshSuLogo(modifier = Modifier.width(100.dp).height(40.dp), themeMode = vm.themeMode)
-                            Spacer(Modifier.width(8.dp))
-                            Box(modifier = Modifier.size(40.dp).clickable { showNewsSheet = true }, contentAlignment = Alignment.Center) { 
-                                if (vm.newsList.isNotEmpty()) { 
-                                    BadgedBox(badge = { Badge { Text("${vm.newsList.size}", color = MaterialTheme.colorScheme.onError) } }) { Icon(Icons.Outlined.Notifications, contentDescription = stringResource(R.string.desc_announcements), tint = MaterialTheme.colorScheme.primary) } 
-                                } else { 
-                                    Icon(Icons.Outlined.Notifications, contentDescription = stringResource(R.string.desc_announcements), tint = MaterialTheme.colorScheme.onSurfaceVariant) 
-                                } 
+                            OshSuLogo(
+                                modifier = Modifier
+                                    .width(88.dp)
+                                    .height(36.dp),
+                                themeMode = vm.themeMode
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Surface(
+                                onClick = { showNewsSheet = true },
+                                shape = CircleShape,
+                                color = if (vm.glassmorphismEnabled) {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                border = BorderStroke(
+                                    0.5.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                ),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("home_notifications_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (vm.newsList.isNotEmpty()) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge(
+                                                    containerColor = MaterialTheme.colorScheme.error,
+                                                    contentColor = MaterialTheme.colorScheme.onError
+                                                ) {
+                                                    Text("${vm.newsList.size}")
+                                                }
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Notifications,
+                                                contentDescription = stringResource(R.string.desc_announcements),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Notifications,
+                                            contentDescription = stringResource(R.string.desc_announcements),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -106,14 +163,21 @@ fun HomeScreen(vm: MainViewModel) {
                         )
                     }
                 } else {
-                    // --- STATS CARDS ---
+                    // --- EXPRESSIVE METRIC CARDS ---
                     item {
-                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) { 
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                             StatCard(
-                                icon = Icons.Outlined.CalendarToday, 
-                                label = stringResource(R.string.semester), 
-                                value = profile?.active_semester?.toString() ?: "-", 
+                                icon = Icons.Outlined.CalendarToday,
+                                label = stringResource(R.string.semester),
+                                value = profile?.active_semester?.toString() ?: "-",
                                 secondaryText = vm.determinedStream?.let { "${stringResource(R.string.stream)} $it" },
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                accentContainer = MaterialTheme.colorScheme.primaryContainer,
                                 modifier = Modifier.weight(1f),
                                 glassmorphismEnabled = vm.glassmorphismEnabled,
                                 themeMode = vm.themeMode
@@ -121,22 +185,24 @@ fun HomeScreen(vm: MainViewModel) {
                             val groupNum = vm.determinedGroup?.toString()
                             val groupName = profile?.studentMovement?.avn_group_name
                             StatCard(
-                                icon = Icons.Outlined.Groups, 
-                                label = stringResource(R.string.group), 
-                                value = groupNum ?: groupName ?: "-", 
-                                secondaryText = if (groupNum != null) groupName else null, 
+                                icon = Icons.Outlined.Groups,
+                                label = stringResource(R.string.group),
+                                value = groupNum ?: groupName ?: "-",
+                                secondaryText = if (groupNum != null) groupName else null,
+                                accentColor = MaterialTheme.colorScheme.tertiary,
+                                accentContainer = MaterialTheme.colorScheme.tertiaryContainer,
                                 modifier = Modifier.weight(1f),
                                 glassmorphismEnabled = vm.glassmorphismEnabled,
                                 themeMode = vm.themeMode
-                            ) 
+                            )
                         }
-                        Spacer(Modifier.height(32.dp))
+                        Spacer(Modifier.height(24.dp))
                     }
-                    
+
                     // --- WIDGET PROMOTION CARD ---
                     item {
                         var showWidgetPromotion by remember { mutableStateOf(vm.loadShowWidgetPromotion()) }
-                        
+
                         if (showWidgetPromotion) {
                             WidgetPromotionCard(
                                 glassmorphismEnabled = vm.glassmorphismEnabled,
@@ -146,11 +212,11 @@ fun HomeScreen(vm: MainViewModel) {
                                     vm.saveShowWidgetPromotion(false)
                                 }
                             )
-                            Spacer(Modifier.height(32.dp))
+                            Spacer(Modifier.height(28.dp))
                         }
                     }
 
-                    // --- TITLE ---
+                    // --- SCHEDULE SECTION HEADER ---
                     item {
                         val todayString = stringResource(R.string.today)
                         val displayDay = vm.todayDayName.ifEmpty { todayString }
@@ -160,25 +226,74 @@ fun HomeScreen(vm: MainViewModel) {
                             "$displayDay: ${stringResource(R.string.nav_schedule)}"
                         }
 
-                        Text(text = title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (vm.todayClasses.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ) {
+                                    Text(
+                                        text = "${vm.todayClasses.size}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                     }
 
                     // --- CLASSES LIST ---
                     if (vm.todayClasses.isEmpty()) {
                         item {
-                            ThemedCard(modifier = Modifier.fillMaxWidth(), glassmorphismEnabled = vm.glassmorphismEnabled) { 
-                                Row(verticalAlignment = Alignment.CenterVertically) { 
-                                    Icon(Icons.Outlined.Weekend, null, tint = MaterialTheme.colorScheme.primary)
+                            ThemedCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                materialColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                glassmorphismEnabled = vm.glassmorphismEnabled
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Weekend,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
                                     Spacer(Modifier.width(16.dp))
-                                    Text(stringResource(R.string.no_classes_today), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface) 
-                                } 
+                                    Text(
+                                        text = stringResource(R.string.no_classes_today),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     } else {
                         items(vm.todayClasses) { item ->
                             ClassItem(
-                                item = item, 
+                                item = item,
                                 timeString = vm.getTimeString(item.id_lesson),
                                 vm = vm,
                                 glassmorphismEnabled = vm.glassmorphismEnabled,
@@ -190,80 +305,171 @@ fun HomeScreen(vm: MainViewModel) {
             }
         }
     }
-    
-    if (showNewsSheet) { 
-        ModalBottomSheet(onDismissRequest = { showNewsSheet = false }) { 
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) { 
-                Text(stringResource(R.string.announcements), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                LazyColumn { 
-                    items(vm.newsList) { news -> 
-                        ThemedCard(
-                            modifier = Modifier.padding(top=8.dp).fillMaxWidth(),
-                            materialColor = MaterialTheme.colorScheme.surfaceVariant,
-                            glassmorphismEnabled = vm.glassmorphismEnabled
-                        ) { 
-                            Column { 
-                                Text(news.title?:"", fontWeight=FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                Text(news.message?:"", color = MaterialTheme.colorScheme.onSurfaceVariant) 
-                            } 
-                        } 
-                    } 
-                } 
-            } 
-        } 
+
+    if (showNewsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showNewsSheet = false },
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = 16.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Notifications,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.announcements),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                if (vm.newsList.isEmpty()) {
+                    ThemedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        materialColor = MaterialTheme.colorScheme.surfaceContainer,
+                        glassmorphismEnabled = vm.glassmorphismEnabled
+                    ) {
+                        Text(
+                            text = stringResource(R.string.journal_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(vm.newsList) { news ->
+                            ThemedCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                materialColor = MaterialTheme.colorScheme.surfaceContainer,
+                                glassmorphismEnabled = vm.glassmorphismEnabled
+                            ) {
+                                Text(
+                                    text = news.title ?: "",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (!news.message.isNullOrBlank()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = news.message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
-// Re-introducing StatCard locally since it was missing
 @Composable
 fun StatCard(
-    icon: ImageVector, 
-    label: String, 
-    value: String, 
-    secondaryText: String? = null, 
-    modifier: Modifier = Modifier, 
-    glassmorphismEnabled: Boolean = false, 
+    icon: ImageVector,
+    label: String,
+    value: String,
+    secondaryText: String? = null,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    accentContainer: Color = MaterialTheme.colorScheme.primaryContainer,
+    modifier: Modifier = Modifier,
+    glassmorphismEnabled: Boolean = false,
     themeMode: String = "SYSTEM"
 ) {
-    ThemedCard(modifier = modifier, materialColor = MaterialTheme.colorScheme.surfaceContainer, glassmorphismEnabled = glassmorphismEnabled) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally, 
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(8.dp)
-            ) { 
-                Icon(
-                    icon, 
-                    null, 
-                    tint = MaterialTheme.colorScheme.primary, 
-                    modifier = Modifier.size(32.dp)
-                )
-                Spacer(Modifier.height(12.dp))
+    ThemedCard(
+        modifier = modifier,
+        materialColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        glassmorphismEnabled = glassmorphismEnabled
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = label, 
-                    style = MaterialTheme.typography.labelLarge, 
-                    color = MaterialTheme.colorScheme.onPrimaryContainer, 
-                    textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.Medium
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accentContainer.copy(alpha = if (glassmorphismEnabled) 0.65f else 0.9f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            Text(
+                text = value,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (!secondaryText.isNullOrBlank()) {
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    text = value, 
-                    style = MaterialTheme.typography.headlineLarge, 
-                    fontWeight = FontWeight.ExtraBold, 
-                    color = MaterialTheme.colorScheme.primary, 
-                    textAlign = TextAlign.Center
-                )
-                if (secondaryText != null) { 
-                    Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = accentColor.copy(alpha = 0.12f)
+                ) {
                     Text(
-                        text = secondaryText, 
-                        style = MaterialTheme.typography.bodyMedium, 
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f), 
-                        maxLines = 1, 
-                        overflow = TextOverflow.Ellipsis, 
-                        textAlign = TextAlign.Center
-                    ) 
+                        text = secondaryText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
             }
         }
@@ -278,67 +484,81 @@ fun WidgetPromotionCard(
 ) {
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
-        materialColor = MaterialTheme.colorScheme.primaryContainer,
+        materialColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (glassmorphismEnabled) 0.52f else 0.85f),
         glassmorphismEnabled = glassmorphismEnabled
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
-                        Icons.Outlined.Widgets,
+                        imageVector = Icons.Outlined.Widgets,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.add_widget_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.add_widget_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                )
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = onAddWidget,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.add_widget_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
                     )
-                ) {
-                    Icon(
-                        Icons.Outlined.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.add_widget_button))
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = onAddWidget,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("home_add_widget_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.add_widget_button))
+                    }
                 }
             }
-            // Just × icon, clickable
-            Box(
+
+            IconButton(
+                onClick = onDismiss,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(48.dp)
                     .offset(x = 8.dp, y = (-8).dp)
-                    .clickable { onDismiss() },
-                contentAlignment = Alignment.Center
+                    .testTag("home_dismiss_widget_button")
             ) {
-                Text(
-                    text = "×",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f),
-                    fontWeight = FontWeight.Light
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.desc_close),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -358,46 +578,42 @@ fun GraduationCongratsCard(
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = RoundedCornerShape(28.dp)
 
     val containerColor = if (glassmorphismEnabled) {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.35f)
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.48f)
     } else {
-        MaterialTheme.colorScheme.surfaceContainer
+        MaterialTheme.colorScheme.surfaceContainerLow
     }
 
-    ElevatedCard(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("graduation_congrats_card")
-            .then(
-                if (glassmorphismEnabled) {
-                    Modifier.border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), cardShape)
-                } else {
-                    Modifier
-                }
-            ),
+            .testTag("graduation_congrats_card"),
         shape = cardShape,
-        elevation = CardDefaults.elevatedCardElevation(
-            defaultElevation = if (glassmorphismEnabled) 0.dp else 4.dp
+        border = BorderStroke(
+            width = if (glassmorphismEnabled) 0.75.dp else 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (glassmorphismEnabled) 0.45f else 0.25f)
         ),
-        colors = CardDefaults.elevatedCardColors(
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (glassmorphismEnabled) 0.dp else 2.dp
+        ),
+        colors = CardDefaults.cardColors(
             containerColor = containerColor,
             contentColor = MaterialTheme.colorScheme.onSurface
         )
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Subtle celebratory top glow and confetti accents
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(176.dp)
+                    .height(190.dp)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                primaryColor.copy(alpha = 0.16f),
-                                tertiaryColor.copy(alpha = 0.06f),
-                                containerColor.copy(alpha = 0f)
+                                primaryColor.copy(alpha = 0.18f),
+                                tertiaryColor.copy(alpha = 0.08f),
+                                Color.Transparent
                             )
                         )
                     )
@@ -406,12 +622,12 @@ fun GraduationCongratsCard(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp)
+                    .height(170.dp)
             ) {
                 val w = size.width
                 val h = size.height
                 drawCircle(color = primaryColor.copy(alpha = 0.22f), radius = 10f, center = Offset(w * 0.14f, h * 0.24f))
-                drawCircle(color = tertiaryColor.copy(alpha = 0.25f), radius = 7f, center = Offset(w * 0.22f, h * 0.62f))
+                drawCircle(color = tertiaryColor.copy(alpha = 0.26f), radius = 7f, center = Offset(w * 0.22f, h * 0.62f))
                 drawCircle(color = secondaryColor.copy(alpha = 0.20f), radius = 6f, center = Offset(w * 0.30f, h * 0.18f))
                 drawCircle(color = tertiaryColor.copy(alpha = 0.24f), radius = 9f, center = Offset(w * 0.86f, h * 0.28f))
                 drawCircle(color = primaryColor.copy(alpha = 0.20f), radius = 6f, center = Offset(w * 0.78f, h * 0.66f))
@@ -424,33 +640,31 @@ fun GraduationCongratsCard(
                     .padding(horizontal = 24.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Graduation crest
                 Box(
                     modifier = Modifier
-                        .size(80.dp)
+                        .size(84.dp)
                         .clip(CircleShape)
                         .background(primaryColor.copy(alpha = 0.14f))
-                        .border(1.5.dp, primaryColor.copy(alpha = 0.30f), CircleShape),
+                        .border(1.5.dp, primaryColor.copy(alpha = 0.32f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Filled.School,
                         contentDescription = stringResource(R.string.graduated_badge),
                         tint = primaryColor,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(42.dp)
                     )
                 }
 
                 Spacer(Modifier.height(16.dp))
 
-                // Graduate badge pill
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (glassmorphismEnabled) 0.65f else 1f),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (glassmorphismEnabled) 0.72f else 1f),
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -462,7 +676,7 @@ fun GraduationCongratsCard(
                         Text(
                             text = stringResource(R.string.graduated_badge),
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -471,7 +685,7 @@ fun GraduationCongratsCard(
 
                 Text(
                     text = stringResource(R.string.graduated_congrats_title),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
@@ -494,9 +708,9 @@ fun GraduationCongratsCard(
                     Spacer(Modifier.height(24.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                            alpha = if (glassmorphismEnabled) 0.45f else 1f
+                            alpha = if (glassmorphismEnabled) 0.52f else 0.9f
                         )
                     ) {
                         Column(
@@ -539,9 +753,9 @@ fun GraduationCongratsCard(
                         enabled = !isTranscriptLoading,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 50.dp)
                             .testTag("graduated_view_transcript_button"),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(16.dp)
                     ) {
                         if (isTranscriptLoading) {
                             CircularProgressIndicator(
@@ -568,9 +782,9 @@ fun GraduationCongratsCard(
                         onClick = onViewGrades,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 50.dp)
                             .testTag("graduated_view_grades_button"),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(16.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Description,
@@ -636,4 +850,3 @@ private fun formatGraduationDate(raw: String?): String? {
         datePart
     }
 }
-

@@ -55,9 +55,12 @@ class MainViewModel : ViewModel() {
     // --- ACCOUNT SWITCHER ---
     var showAccountSwitcher by mutableStateOf(false)
     var savedAccounts by mutableStateOf<List<SavedAccount>>(emptyList())
+    var activeAccountIdState by mutableStateOf<String?>(null)
     var isAddingAccount by mutableStateOf(false)
     private var accountManager: AccountManager? = null
-    fun getActiveAccountId(): String? = accountManager?.getActiveAccountId()
+    private var refreshJob: Job? = null
+    private var sessionJob: Job? = null
+    fun getActiveAccountId(): String? = activeAccountIdState ?: accountManager?.getActiveAccountId()
 
 
     var showPersonalInfoScreen by mutableStateOf(false)
@@ -203,12 +206,27 @@ class MainViewModel : ViewModel() {
         if (refFetcher == null) refFetcher = ReferenceJsFetcher(context)
         if (accountManager == null) accountManager = AccountManager(context)
 
-        // Resolve active account ID before creating PrefsManager so each account
-        // gets its own isolated "myedu_offline_cache_{id}" SharedPreferences file.
-        val activeAccountId = accountManager!!.getActiveAccountId() ?: "default"
-        if (prefs == null) prefs = PrefsManager(context, activeAccountId)
+        // If already initialized in this ViewModel instance (e.g. configuration change),
+        // avoid clobbering active login/add-account state.
+        if (prefs != null && appState != "STARTUP") {
+            savedAccounts = accountManager?.getAllAccounts() ?: emptyList()
+            activeAccountIdState = accountManager?.getActiveAccountId()
+            return
+        }
 
-        val token = prefs?.getToken()
+        val existingAccounts = accountManager!!.getAllAccounts()
+        val storedActiveId = accountManager!!.getActiveAccountId()
+            ?: existingAccounts.firstOrNull()?.id?.also { accountManager!!.setActiveAccount(it) }
+        activeAccountIdState = storedActiveId
+
+        val resolvedAccountId = storedActiveId ?: "default"
+        val allowLegacyMigration = existingAccounts.size <= 1
+        if (prefs == null) {
+            prefs = PrefsManager(context, resolvedAccountId, allowLegacyMigration = allowLegacyMigration)
+        }
+
+        val activeAccount = storedActiveId?.let { id -> existingAccounts.find { it.id == id } }
+        val token = prefs?.getToken() ?: activeAccount?.token?.also { prefs?.saveToken(it) }
         val savedTheme = prefs?.loadData("theme_mode_pref", String::class.java)
         if (savedTheme != null) themeMode = savedTheme
         
@@ -218,30 +236,42 @@ class MainViewModel : ViewModel() {
         val savedLang = prefs?.loadData("language_pref", String::class.java)
         if (savedLang != null) language = savedLang.replace("\"", "")
 
-        val isRemember = prefs?.loadData("pref_remember_me", Boolean::class.java) ?: false
+        val isRemember = prefs?.loadData("pref_remember_me", Boolean::class.java) ?: (activeAccount != null)
         rememberMe = isRemember
         if (isRemember) {
-            loginEmail = prefs?.loadData("pref_saved_email", String::class.java) ?: ""
-            loginPass = prefs?.loadData("pref_saved_pass", String::class.java) ?: ""
+            loginEmail = prefs?.loadData("pref_saved_email", String::class.java)?.ifBlank { null }
+                ?: activeAccount?.email ?: ""
+            loginPass = prefs?.loadData("pref_saved_pass", String::class.java)?.ifBlank { null }
+                ?: activeAccount?.password ?: ""
         }
         
         customName = prefs?.loadData("local_custom_name", String::class.java)
         customPhotoUri = prefs?.loadData("local_custom_photo", String::class.java)
         val savedAvatarPath = prefs?.loadData("avatar_local_path", String::class.java)
+            ?: activeAccount?.cachedAvatarPath
         if (savedAvatarPath != null && File(savedAvatarPath).exists()) {
             cachedAvatarUri = Uri.fromFile(File(savedAvatarPath)).toString()
         }
 
         // Backward-compat: if a token exists but no accounts are saved yet, create a
-        // SavedAccount entry from the stored credentials so the switcher sees it.
-        if (token != null && accountManager?.getAllAccounts().isNullOrEmpty() && loginEmail.isNotBlank() && loginPass.isNotBlank()) {
-            val migrated = SavedAccount(
-                email = loginEmail,
-                password = loginPass,
-                token = token
-            )
-            accountManager?.saveOrUpdateAccount(migrated)
-            accountManager?.setActiveAccount(migrated.id)
+        // SavedAccount entry from the stored credentials or cached user data so the switcher sees it.
+        if (token != null && accountManager?.getAllAccounts().isNullOrEmpty()) {
+            val cachedUser = prefs?.loadData("user_data", UserData::class.java)
+            val fallbackEmail = loginEmail.ifBlank { cachedUser?.email ?: "" }
+            if (fallbackEmail.isNotBlank()) {
+                val migrated = SavedAccount(
+                    email = fallbackEmail,
+                    password = loginPass,
+                    token = token,
+                    name = cachedUser?.name,
+                    lastName = cachedUser?.last_name
+                )
+                accountManager?.saveOrUpdateAccount(migrated)
+                accountManager?.setActiveAccount(migrated.id)
+                activeAccountIdState = migrated.id
+                prefs = PrefsManager(context, migrated.id, allowLegacyMigration = true)
+                prefs?.saveToken(token)
+            }
         }
         savedAccounts = accountManager?.getAllAccounts() ?: emptyList()
 
@@ -268,15 +298,26 @@ class MainViewModel : ViewModel() {
     }
 
     private suspend fun performSilentLogin(): Boolean {
-        if (!rememberMe || loginEmail.isBlank() || loginPass.isBlank()) return false
+        val activeAcc = accountManager?.getActiveAccount()
+        val emailToUse = loginEmail.ifBlank { activeAcc?.email ?: "" }.trim()
+        val passToUse = loginPass.ifBlank { activeAcc?.password ?: "" }.trim()
+        if (emailToUse.isBlank() || passToUse.isBlank()) return false
+        if (!rememberMe && activeAcc == null) return false
+
         DebugLogger.log("AUTH", "Silent login attempt...")
         return try {
-            val resp = NetworkClient.api.login(LoginRequest(loginEmail.trim(), loginPass.trim()))
+            val resp = NetworkClient.api.login(LoginRequest(emailToUse, passToUse))
             val token = resp.authorisation?.token
             if (token != null) {
                 prefs?.saveToken(token)
                 NetworkClient.interceptor.authToken = token
                 NetworkClient.cookieJar.injectSessionCookies(token)
+                if (activeAcc != null) {
+                    accountManager?.saveOrUpdateAccount(activeAcc.copy(token = token))
+                    withContext(Dispatchers.Main) {
+                        savedAccounts = accountManager?.getAllAccounts() ?: emptyList()
+                    }
+                }
                 true
             } else {
                 false
@@ -325,27 +366,34 @@ class MainViewModel : ViewModel() {
         .build()
 
     private fun downloadAndCacheAvatar(avatarUrl: String) {
+        val targetAccountId = getActiveAccountId() ?: "default"
+        val targetPrefs = prefs
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val context = appContext ?: return@launch
-                val accountId = accountManager?.getActiveAccountId() ?: "default"
-                val localFile = File(context.filesDir, "avatar_cache_$accountId.jpg")
-                val cachedUrl = prefs?.loadData("avatar_source_url", String::class.java)
+                val localFile = File(context.filesDir, "avatar_cache_$targetAccountId.jpg")
+                val cachedUrl = targetPrefs?.loadData("avatar_source_url", String::class.java)
                 if (localFile.exists() && cachedUrl == avatarUrl) {
-                    if (cachedAvatarUri == null) {
+                    if (cachedAvatarUri == null && (getActiveAccountId() ?: "default") == targetAccountId) {
                         withContext(Dispatchers.Main) {
                             cachedAvatarUri = Uri.fromFile(localFile).toString()
+                            syncActiveAccountProfile()
                         }
                     }
                     return@launch
                 }
                 val response = avatarHttpClient.newCall(Request.Builder().url(avatarUrl).build()).execute()
                 response.body?.bytes()?.let { bytes ->
+                    if (bytes.isEmpty()) return@let
                     localFile.writeBytes(bytes)
-                    prefs?.saveData("avatar_source_url", avatarUrl)
-                    prefs?.saveData("avatar_local_path", localFile.absolutePath)
-                    withContext(Dispatchers.Main) {
-                        cachedAvatarUri = Uri.fromFile(localFile).toString()
+                    targetPrefs?.saveData("avatar_source_url", avatarUrl)
+                    targetPrefs?.saveData("avatar_local_path", localFile.absolutePath)
+                    if ((getActiveAccountId() ?: "default") == targetAccountId) {
+                        withContext(Dispatchers.Main) {
+                            cachedAvatarUri = Uri.fromFile(localFile).toString()
+                            avatarRefreshTrigger++
+                            syncActiveAccountProfile()
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -730,62 +778,155 @@ class MainViewModel : ViewModel() {
         processScheduleLocally()
     }
 
+    private fun clearAccountUiState() {
+        userData = null
+        profileData = null
+        payStatus = null
+        newsList = emptyList()
+        lsDebt = emptyList()
+        tuitionDetails = emptyList()
+        contractPaidAmount = null
+        contractTotalAmount = null
+        fullSchedule = emptyList()
+        todayClasses = emptyList()
+        timeMap = emptyMap()
+        determinedStream = null
+        determinedGroup = null
+        sessionData = emptyList()
+        selectedSemesterId = null
+        transcriptData = emptyList()
+        journalList = emptyList()
+        selectedJournalSubject = null
+        customName = null
+        customPhotoUri = null
+        cachedAvatarUri = null
+        showTuitionSheet = false
+        showJournalSheet = false
+        showPersonalInfoScreen = false
+        showEditProfileScreen = false
+        showTranscriptScreen = false
+        showReferenceScreen = false
+        showSettingsScreen = false
+        showDictionaryScreen = false
+        selectedClass = null
+        webDocumentUrl = null
+        lastRefreshTime = 0
+        clearPdfState()
+    }
+
+    private fun copyGlobalSettingsToPrefs(target: PrefsManager) {
+        target.saveData("theme_mode_pref", themeMode)
+        target.saveData("doc_download_mode", downloadMode)
+        target.saveData("language_pref", language)
+        target.saveData("custom_dictionary_json", Gson().toJson(dictionaryMap))
+    }
+
     fun login(email: String, pass: String) {
         viewModelScope.launch {
-            isLoading = true; errorMsg = null; NetworkClient.cookieJar.clear(); NetworkClient.interceptor.authToken = null
+            val previousToken = NetworkClient.interceptor.authToken
+            val wasAdding = isAddingAccount
+
+            isLoading = true
+            errorMsg = null
+            NetworkClient.cookieJar.clear()
+            NetworkClient.interceptor.authToken = null
             
             // Normalize email to ensure it has @oshsu.kg domain
-            val normalizedEmail = EmailHelper.normalizeEmail(email)
-            
-            if (rememberMe) {
-                prefs?.saveData("pref_remember_me", true)
-                prefs?.saveData("pref_saved_email", normalizedEmail)
-                prefs?.saveData("pref_saved_pass", pass)
-            } else {
-                prefs?.saveData("pref_remember_me", false)
-                prefs?.saveData("pref_saved_email", "")
-                prefs?.saveData("pref_saved_pass", "")
-            }
+            val normalizedEmail = EmailHelper.normalizeEmail(email).trim()
+            val trimmedPass = pass.trim()
 
             try {
-                val resp = withContext(Dispatchers.IO) { NetworkClient.api.login(LoginRequest(normalizedEmail.trim(), pass.trim())) }
+                val resp = withContext(Dispatchers.IO) {
+                    NetworkClient.api.login(LoginRequest(normalizedEmail, trimmedPass))
+                }
                 val token = resp.authorisation?.token
                 if (token != null) {
-                    prefs?.saveToken(token)
-                    NetworkClient.interceptor.authToken = token
-                    NetworkClient.cookieJar.injectSessionCookies(token)
+                    refreshJob?.cancel()
+                    sessionJob?.cancel()
+                    pdfGenerationJob?.cancel()
 
                     // Persist account in AccountManager ----------------------------
                     val existingAccount = accountManager?.getAllAccounts()
                         ?.find { it.email.equals(normalizedEmail, ignoreCase = true) }
-                    val accountToSave = existingAccount?.copy(token = token, password = pass)
-                        ?: SavedAccount(email = normalizedEmail, password = pass, token = token)
+                    val accountToSave = existingAccount?.copy(token = token, password = trimmedPass)
+                        ?: SavedAccount(email = normalizedEmail, password = trimmedPass, token = token)
                     accountManager?.saveOrUpdateAccount(accountToSave)
                     accountManager?.setActiveAccount(accountToSave.id)
+                    activeAccountIdState = accountToSave.id
                     // ---------------------------------------------------------------
 
-                    val wasAddingAccount = isAddingAccount
-                    isAddingAccount = false
-                    currentTab = 0
-                    if (wasAddingAccount) {
-                        // Reinitialize prefs for the newly logged-in account so its data
-                        // is fully isolated from the previous account's cache.
-                        val ctx = appContext
-                        if (ctx != null) prefs = PrefsManager(ctx, accountToSave.id)
-                        try { prefs?.getRepository()?.clearAll() } catch (_: Exception) {}
-
-                        // Show the MyEDU loading splash while offline data is populated,
-                        // then fade into the home screen — same experience as a fresh launch.
-                        appState = "STARTUP"
-                        loadOfflineData()
-                        delay(700)
+                    // Always bind prefs to the logged-in account's own isolated file
+                    // without polluting or overwriting the previous account's file.
+                    val ctx = appContext
+                    if (ctx != null) {
+                        val isFirstSingleAccount = !wasAdding && savedAccounts.isEmpty()
+                        val newPrefs = PrefsManager(
+                            context = ctx,
+                            accountId = accountToSave.id,
+                            allowLegacyMigration = isFirstSingleAccount
+                        )
+                        newPrefs.saveToken(token)
+                        copyGlobalSettingsToPrefs(newPrefs)
+                        if (rememberMe || wasAdding) {
+                            newPrefs.saveData("pref_remember_me", true)
+                            newPrefs.saveData("pref_saved_email", normalizedEmail)
+                            newPrefs.saveData("pref_saved_pass", trimmedPass)
+                            rememberMe = true
+                        } else {
+                            newPrefs.saveData("pref_remember_me", false)
+                            newPrefs.saveData("pref_saved_email", "")
+                            newPrefs.saveData("pref_saved_pass", "")
+                        }
+                        prefs = newPrefs
+                    } else {
+                        prefs?.saveToken(token)
                     }
-                    refreshAllData(force = true)
-                    appState = "APP"
+
+                    NetworkClient.interceptor.authToken = token
+                    NetworkClient.cookieJar.injectSessionCookies(token)
+
+                    isAddingAccount = false
+                    loginEmail = normalizedEmail
+                    loginPass = trimmedPass
+                    currentTab = 0
+
+                    clearAccountUiState()
+                    withContext(Dispatchers.IO) {
+                        try { prefs?.getRepository()?.clearAll() } catch (_: Exception) {}
+                    }
+
+                    // Restore any existing per-account customization or offline cache for this account
+                    customName = prefs?.loadData("local_custom_name", String::class.java)
+                    customPhotoUri = prefs?.loadData("local_custom_photo", String::class.java)
+                    val savedAvatarPath = prefs?.loadData("avatar_local_path", String::class.java)
+                        ?: accountToSave.cachedAvatarPath
+                    if (savedAvatarPath != null && File(savedAvatarPath).exists()) {
+                        cachedAvatarUri = Uri.fromFile(File(savedAvatarPath)).toString()
+                    }
+                    loadFromSharedPreferences()
+
                     savedAccounts = accountManager?.getAllAccounts() ?: emptyList()
-                } else errorMsg = appContext?.getString(R.string.error_credentials) ?: "Incorrect credentials"
-            } catch (e: Exception) { 
-                errorMsg = appContext?.getString(R.string.error_login_failed, e.message) ?: "Login Failed: ${e.message}" 
+                    avatarRefreshTrigger++
+                    appState = "APP"
+                    refreshAllData(force = true)
+                    ctx?.let {
+                        viewModelScope.launch(Dispatchers.IO) {
+                            try { myedu.oshsu.kg.widget.ScheduleWidgetUpdater.updateWidget(it) } catch (_: Exception) {}
+                        }
+                    }
+                } else {
+                    if (wasAdding && !previousToken.isNullOrBlank()) {
+                        NetworkClient.interceptor.authToken = previousToken
+                        NetworkClient.cookieJar.injectSessionCookies(previousToken)
+                    }
+                    errorMsg = appContext?.getString(R.string.error_credentials) ?: "Incorrect credentials"
+                }
+            } catch (e: Exception) {
+                if (wasAdding && !previousToken.isNullOrBlank()) {
+                    NetworkClient.interceptor.authToken = previousToken
+                    NetworkClient.cookieJar.injectSessionCookies(previousToken)
+                }
+                errorMsg = appContext?.getString(R.string.error_login_failed, e.message) ?: "Login Failed: ${e.message}"
             }
             isLoading = false
         }
@@ -795,6 +936,10 @@ class MainViewModel : ViewModel() {
         val wasRemember = rememberMe
         val savedE = loginEmail
         val savedP = loginPass
+
+        refreshJob?.cancel()
+        sessionJob?.cancel()
+        pdfGenerationJob?.cancel()
 
         // Best-effort server-side token revocation with an explicit Authorization header
         // so switching to a remaining account never races with NetworkClient's active token.
@@ -808,55 +953,36 @@ class MainViewModel : ViewModel() {
         }
 
         // Remove the current account from AccountManager before clearing prefs
-        val activeId = accountManager?.getActiveAccountId()
+        val activeId = getActiveAccountId()
         if (activeId != null) accountManager?.removeAccount(activeId)
 
-        appState = "LOGIN"; currentTab = 0; userData = null; profileData = null; payStatus = null
-        newsList = emptyList(); fullSchedule = emptyList(); sessionData = emptyList(); transcriptData = emptyList()
-        cachedAvatarUri = null; lsDebt = emptyList()
-        contractPaidAmount = null; contractTotalAmount = null
+        showAccountSwitcher = false
+        isAddingAccount = false
+        currentTab = 0
+        clearAccountUiState()
         appContext?.let {
             File(it.filesDir, "avatar_cache.jpg").delete()
             if (activeId != null) File(it.filesDir, "avatar_cache_$activeId.jpg").delete()
         }
-        prefs?.clearAll(); NetworkClient.cookieJar.clear(); NetworkClient.interceptor.authToken = null
-        
-        prefs?.saveData("theme_mode_pref", themeMode)
-        prefs?.saveData("doc_download_mode", downloadMode)
-        prefs?.saveData("language_pref", language)
-        prefs?.saveData("custom_dictionary_json", Gson().toJson(dictionaryMap))
+        prefs?.clearAll()
+        NetworkClient.cookieJar.clear()
+        NetworkClient.interceptor.authToken = null
 
         // Check if another account is available to switch to
         val remaining = accountManager?.getAllAccounts() ?: emptyList()
         savedAccounts = remaining
         if (remaining.isNotEmpty()) {
-            val next = remaining.first()
-            accountManager?.setActiveAccount(next.id)
-            loginEmail = next.email
-            loginPass = next.password
-            rememberMe = true
-            // Switch the prefs reference to the next account's own isolated cache file.
-            val ctx = appContext
-            if (ctx != null) prefs = PrefsManager(ctx, next.id)
-            prefs?.saveData("pref_remember_me", true)
-            prefs?.saveData("pref_saved_email", next.email)
-            prefs?.saveData("pref_saved_pass", next.password)
-            prefs?.saveData("theme_mode_pref", themeMode)
-            prefs?.saveData("doc_download_mode", downloadMode)
-            prefs?.saveData("language_pref", language)
-            // Silently restore the next account's session
-            val nextToken = next.token
-            if (nextToken != null) {
-                prefs?.saveToken(nextToken)
-                NetworkClient.interceptor.authToken = nextToken
-                NetworkClient.cookieJar.injectSessionCookies(nextToken)
-                viewModelScope.launch(Dispatchers.IO) { try { prefs?.getRepository()?.clearAll() } catch (_: Exception) {} }
-                loadOfflineData()
-                appState = "APP"
-                refreshAllData(force = true)
-            }
+            switchAccount(remaining.first())
             return
         }
+
+        activeAccountIdState = null
+        appState = "LOGIN"
+        val ctx = appContext
+        if (ctx != null) {
+            prefs = PrefsManager(ctx, "default", allowLegacyMigration = false)
+        }
+        prefs?.let { copyGlobalSettingsToPrefs(it) }
 
         if (wasRemember) {
             prefs?.saveData("pref_remember_me", true)
@@ -865,73 +991,161 @@ class MainViewModel : ViewModel() {
             loginEmail = savedE
             loginPass = savedP
             rememberMe = true
+        } else {
+            loginEmail = ""
+            loginPass = ""
+            rememberMe = false
         }
     }
 
-    /** Navigate to login screen to add a second account. Fields are always empty. */
+    /** Navigate to login screen to add another account. Fields are always empty. */
     fun addAnotherAccount() {
         showAccountSwitcher = false
+        errorMsg = null
+        isLoading = false
         isAddingAccount = true
         loginEmail = ""
         loginPass = ""
+        rememberMe = true
         appState = "LOGIN"
     }
 
-    /** Cancel the "add account" flow and return to the already-active account. */
+    /** Cancel the "add account" flow and return cleanly to the already-active account. */
     fun cancelAddAccount() {
         isAddingAccount = false
-        loginEmail = prefs?.loadData("pref_saved_email", String::class.java) ?: ""
-        loginPass = prefs?.loadData("pref_saved_pass", String::class.java) ?: ""
-        if (prefs?.getToken() != null) appState = "APP"
+        errorMsg = null
+        isLoading = false
+        val activeAcc = accountManager?.getActiveAccount()
+        loginEmail = activeAcc?.email
+            ?: prefs?.loadData("pref_saved_email", String::class.java)
+            ?: ""
+        loginPass = activeAcc?.password
+            ?: prefs?.loadData("pref_saved_pass", String::class.java)
+            ?: ""
+        val activeToken = activeAcc?.token ?: prefs?.getToken()
+        if (!activeToken.isNullOrBlank()) {
+            NetworkClient.interceptor.authToken = activeToken
+            NetworkClient.cookieJar.injectSessionCookies(activeToken)
+            appState = "APP"
+        }
     }
 
-        /** Switch the active session to [account] by fully restarting the app. */
+    /** Switch the active session to [account] cleanly in-place with full state isolation. */
     fun switchAccount(account: SavedAccount) {
         showAccountSwitcher = false
-        viewModelScope.launch(Dispatchers.IO) {
+        isAddingAccount = false
+        errorMsg = null
+        if (account.id == getActiveAccountId() && appState == "APP" && prefs?.accountId == account.id) {
+            return
+        }
+
+        refreshJob?.cancel()
+        sessionJob?.cancel()
+        pdfGenerationJob?.cancel()
+
+        viewModelScope.launch {
             val ctx = appContext ?: return@launch
 
-            // 1. Set the new account as active.
+            // 1. Set the target account as active.
             accountManager?.setActiveAccount(account.id)
+            activeAccountIdState = account.id
 
-            // 2. Seed the new account's own prefs file with credentials and
-            //    account-agnostic settings so initSession() has everything it
-            //    needs on the fresh start without any cross-account copying.
-            val newPrefs = PrefsManager(ctx, account.id)
-            val token = account.token
+            // 2. Bind prefs to the target account's own isolated file (never migrating legacy default).
+            val newPrefs = PrefsManager(ctx, account.id, allowLegacyMigration = false)
+            val token = account.token ?: newPrefs.getToken()
             if (token != null) newPrefs.saveToken(token) else newPrefs.clearToken()
             newPrefs.saveData("pref_saved_email", account.email)
             newPrefs.saveData("pref_saved_pass", account.password)
             newPrefs.saveData("pref_remember_me", true)
-            newPrefs.saveData("theme_mode_pref", themeMode)
-            newPrefs.saveData("doc_download_mode", downloadMode)
-            newPrefs.saveData("language_pref", language)
+            copyGlobalSettingsToPrefs(newPrefs)
+            prefs = newPrefs
 
-            // 3. Clear Room DB — initSession() / loadOfflineData() will repopulate it
-            //    from the new account's prefs on the fresh start.
-            try { prefs?.getRepository()?.clearAll() } catch (_: Exception) {}
+            loginEmail = account.email
+            loginPass = account.password
+            rememberMe = true
 
-            // 4. Fully restart the app: FLAG_ACTIVITY_CLEAR_TASK kills the current task
-            //    and starts a brand-new Activity, giving a clean ViewModel + home tab.
-            val intent = Intent(ctx, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            // 3. Reset all in-memory UI state and clear shared Room DB synchronously before loading offline data.
+            clearAccountUiState()
+            currentTab = 0
+            withContext(Dispatchers.IO) {
+                try { newPrefs.getRepository().clearAll() } catch (_: Exception) {}
             }
-            ctx.startActivity(intent)
+
+            // 4. Restore target account's customization and cached data immediately.
+            customName = newPrefs.loadData("local_custom_name", String::class.java)
+            customPhotoUri = newPrefs.loadData("local_custom_photo", String::class.java)
+            val savedAvatarPath = newPrefs.loadData("avatar_local_path", String::class.java)
+                ?: account.cachedAvatarPath
+            if (savedAvatarPath != null && File(savedAvatarPath).exists()) {
+                cachedAvatarUri = Uri.fromFile(File(savedAvatarPath)).toString()
+            }
+            loadFromSharedPreferences()
+            savedAccounts = accountManager?.getAllAccounts() ?: emptyList()
+            avatarRefreshTrigger++
+
+            // 5. Swap network credentials and refresh live data.
+            NetworkClient.cookieJar.clear()
+            if (!token.isNullOrBlank()) {
+                NetworkClient.interceptor.authToken = token
+                NetworkClient.cookieJar.injectSessionCookies(token)
+                appState = "APP"
+                refreshAllData(force = true)
+                viewModelScope.launch(Dispatchers.IO) {
+                    try { myedu.oshsu.kg.widget.ScheduleWidgetUpdater.updateWidget(ctx) } catch (_: Exception) {}
+                }
+            } else {
+                val silentOk = withContext(Dispatchers.IO) { performSilentLogin() }
+                if (silentOk) {
+                    appState = "APP"
+                    refreshAllData(force = true)
+                    viewModelScope.launch(Dispatchers.IO) {
+                        try { myedu.oshsu.kg.widget.ScheduleWidgetUpdater.updateWidget(ctx) } catch (_: Exception) {}
+                    }
+                } else {
+                    appState = "LOGIN"
+                }
+            }
         }
     }
 
     /** Update the cached name/avatar for the active account in AccountManager. */
     fun syncActiveAccountProfile() {
-        val activeId = accountManager?.getActiveAccountId() ?: return
-        val existing = accountManager?.getAllAccounts()?.find { it.id == activeId } ?: return
-        val updated = existing.copy(
+        val mgr = accountManager ?: return
+        val currentActiveId = getActiveAccountId()
+        val existing = currentActiveId?.let { id -> mgr.getAllAccounts().find { it.id == id } }
+        val localAvatarPath = prefs?.loadData("avatar_local_path", String::class.java)
+
+        if (existing != null) {
+            val updated = existing.copy(
+                name = userData?.name ?: existing.name,
+                lastName = userData?.last_name ?: existing.lastName,
+                avatarUrl = profileData?.avatar ?: existing.avatarUrl,
+                cachedAvatarPath = localAvatarPath ?: existing.cachedAvatarPath,
+                token = prefs?.getToken() ?: existing.token
+            )
+            mgr.saveOrUpdateAccount(updated)
+            activeAccountIdState = updated.id
+            savedAccounts = mgr.getAllAccounts()
+            return
+        }
+
+        // If logged in but missing from AccountManager (e.g., legacy session with rememberMe=false),
+        // register the active account now so Account Switcher always displays it.
+        val token = prefs?.getToken() ?: return
+        val email = userData?.email?.ifBlank { null } ?: loginEmail.ifBlank { null } ?: return
+        val created = SavedAccount(
+            email = email,
+            password = loginPass,
+            token = token,
             name = userData?.name,
             lastName = userData?.last_name,
             avatarUrl = profileData?.avatar,
-            cachedAvatarPath = prefs?.loadData("avatar_local_path", String::class.java)
+            cachedAvatarPath = localAvatarPath
         )
-        accountManager?.saveOrUpdateAccount(updated)
-        savedAccounts = accountManager?.getAllAccounts() ?: emptyList()
+        mgr.saveOrUpdateAccount(created)
+        mgr.setActiveAccount(created.id)
+        activeAccountIdState = created.id
+        savedAccounts = mgr.getAllAccounts()
     }
 
     /**
@@ -944,9 +1158,8 @@ class MainViewModel : ViewModel() {
      *   without touching the current session.
      */
     fun removeAccount(account: SavedAccount) {
-        val isActive = account.id == accountManager?.getActiveAccountId()
+        val isActive = account.id == getActiveAccountId()
         if (isActive) {
-            // Re-use logout() which already handles "switch to next or go to LOGIN"
             logout()
         } else {
             accountManager?.removeAccount(account.id)
@@ -954,13 +1167,15 @@ class MainViewModel : ViewModel() {
         }
     }
 
-
     private fun refreshAllData(force: Boolean, retryCount: Int = 0) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val requestAccountId = getActiveAccountId()
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch(Dispatchers.IO) {
             withContext(Dispatchers.Main) { isRefreshing = true }
             try {
                 val user = NetworkClient.api.getUser().user
                 val profile = NetworkClient.api.getProfile()
+                if (requestAccountId != null && requestAccountId != getActiveAccountId()) return@launch
                 withContext(Dispatchers.Main) {
                     userData = user; profileData = profile
                     prefs?.saveData("user_data", user); prefs?.saveData("profile_data", profile)
@@ -974,12 +1189,25 @@ class MainViewModel : ViewModel() {
                 }
                 
                 if (profile != null) {
-                    try { val news = NetworkClient.api.getNews(); withContext(Dispatchers.Main) { newsList = news; prefs?.saveList("news_list", news) } } catch (_: Exception) {}
-                    try { val pay = NetworkClient.getPayStatusSafe(); withContext(Dispatchers.Main) { payStatus = pay; prefs?.saveData("pay_status", pay) } } catch (_: Exception) {}
-                    try { val debt = NetworkClient.getLsDebtSafe(); withContext(Dispatchers.Main) { lsDebt = debt; prefs?.saveList("ls_debt", debt) } } catch (_: Exception) {}
+                    try {
+                        val news = NetworkClient.api.getNews()
+                        if (requestAccountId != null && requestAccountId != getActiveAccountId()) return@launch
+                        withContext(Dispatchers.Main) { newsList = news; prefs?.saveList("news_list", news) }
+                    } catch (_: Exception) {}
+                    try {
+                        val pay = NetworkClient.getPayStatusSafe()
+                        if (requestAccountId != null && requestAccountId != getActiveAccountId()) return@launch
+                        withContext(Dispatchers.Main) { payStatus = pay; prefs?.saveData("pay_status", pay) }
+                    } catch (_: Exception) {}
+                    try {
+                        val debt = NetworkClient.getLsDebtSafe()
+                        if (requestAccountId != null && requestAccountId != getActiveAccountId()) return@launch
+                        withContext(Dispatchers.Main) { lsDebt = debt; prefs?.saveList("ls_debt", debt) }
+                    } catch (_: Exception) {}
                     try {
                         val price = NetworkClient.api.getStudentPrice()
                         val snapshot = buildTuitionSnapshot(price, profile.active_semester)
+                        if (requestAccountId != null && requestAccountId != getActiveAccountId()) return@launch
                         withContext(Dispatchers.Main) {
                             tuitionDetails = snapshot.allTuitionHistoryPayments
                             contractPaidAmount = snapshot.contractPaid
@@ -1003,12 +1231,15 @@ class MainViewModel : ViewModel() {
                     } else {
                         loadScheduleNetwork(profile)
                     }
-                    fetchSession(profile)
+                    fetchSession(profile, requestAccountId)
                 }
                 lastRefreshTime = System.currentTimeMillis()
                 checkForUpdates()
                 withContext(Dispatchers.Main) { syncActiveAccountProfile() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (requestAccountId != null && requestAccountId != getActiveAccountId()) return@launch
                 // --- RESTORED RETRY LOGIC ---
                 val isAuthError = e.message?.contains("401") == true || e.message?.contains("HTTP 401") == true || e.message?.contains("Unauthenticated") == true
                 
@@ -1090,12 +1321,14 @@ class MainViewModel : ViewModel() {
         }
     }
 
-    private fun fetchSession(profile: StudentInfoResponse) {
-        viewModelScope.launch(Dispatchers.IO) {
+    private fun fetchSession(profile: StudentInfoResponse, requestAccountId: String? = getActiveAccountId()) {
+        sessionJob?.cancel()
+        sessionJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 withContext(Dispatchers.Main) { isGradesLoading = true }
                 val oldSession = prefs?.loadList<SessionResponse>("session_list") ?: emptyList()
                 val session = NetworkClient.api.getSession(profile.active_semester ?: 1)
+                if (requestAccountId != null && requestAccountId != getActiveAccountId()) return@launch
                 
                 // Check for updates and send notifications
                 val currentContext = appContext
@@ -1108,7 +1341,11 @@ class MainViewModel : ViewModel() {
                 }
                 
                 withContext(Dispatchers.Main) { sessionData = session; prefs?.saveList("session_list", session) }
-            } catch (_: Exception) {} finally { withContext(Dispatchers.Main) { isGradesLoading = false } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {} finally {
+                withContext(Dispatchers.Main) { isGradesLoading = false }
+            }
         }
     }
 

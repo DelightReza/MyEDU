@@ -2,19 +2,32 @@ package myedu.oshsu.kg.ui.screens
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -30,6 +43,7 @@ import myedu.oshsu.kg.R
 import myedu.oshsu.kg.secretDebugTrigger
 import myedu.oshsu.kg.ui.components.OshSuLogo
 import myedu.oshsu.kg.ui.components.SettingsDropdown
+import myedu.oshsu.kg.ui.components.ThemedCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,125 +51,339 @@ fun LoginScreen(vm: MainViewModel) {
     var showSettingsSheet by remember { mutableStateOf(false) }
     var isPasswordVisible by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val inputColors = OutlinedTextFieldDefaults.colors()
 
-    // When adding a second account, back = cancel the add-account flow
+    val fieldContainerColor = if (vm.glassmorphismEnabled) {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.48f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+
+    val inputColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = fieldContainerColor,
+        unfocusedContainerColor = fieldContainerColor,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    )
+
     BackHandler(enabled = vm.isAddingAccount) { vm.cancelAddAccount() }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // Top bar actions
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .align(Alignment.TopCenter),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (vm.isAddingAccount) {
+                Surface(
+                    onClick = { vm.cancelAddAccount() },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (vm.glassmorphismEnabled) 0.55f else 0.9f),
+                    modifier = Modifier.size(48.dp).testTag("login_cancel_add_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.cancel_add_account),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            } else {
+                Spacer(Modifier.size(48.dp))
+            }
 
-        // Top-start: back/cancel button when adding an account
-        if (vm.isAddingAccount) {
-            IconButton(
-                onClick = { vm.cancelAddAccount() },
+            Surface(
+                onClick = { showSettingsSheet = true },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (vm.glassmorphismEnabled) 0.55f else 0.9f),
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(16.dp)
+                    .size(48.dp)
+                    .testTag("login_settings_button")
+                    .secretDebugTrigger {
+                        vm.isDebugPipVisible = !vm.isDebugPipVisible
+                        val msg = if (vm.isDebugPipVisible) context.getString(R.string.debug_enabled) else context.getString(R.string.debug_disabled)
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        DebugLogger.log("UI", msg)
+                    }
             ) {
-                Icon(
-                    imageVector = Icons.Default.ArrowBack,
-                    contentDescription = stringResource(R.string.cancel_add_account),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(28.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = stringResource(R.string.desc_settings),
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
         }
 
-        IconButton(
-            onClick = { showSettingsSheet = true },
+        // Centered expressive sign-in content
+        Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(16.dp)
-                .secretDebugTrigger {
-                    vm.isDebugPipVisible = !vm.isDebugPipVisible
-                    val msg = if(vm.isDebugPipVisible) context.getString(R.string.debug_enabled) else context.getString(R.string.debug_disabled)
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                    DebugLogger.log("UI", msg)
-                }
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding(),
+            contentAlignment = Alignment.Center
         ) {
-            Icon(imageVector = Icons.Default.Settings, contentDescription = stringResource(R.string.desc_settings), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
-        }
-        
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(modifier = Modifier.fillMaxSize().widthIn(max = 600.dp).padding(24.dp).systemBarsPadding(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                OshSuLogo(modifier = Modifier.width(260.dp).height(100.dp), themeMode = vm.themeMode); Spacer(Modifier.height(48.dp))
-                
-                // Email Field
-                OutlinedTextField(
-                    value = vm.loginEmail, 
-                    onValueChange = { vm.loginEmail = it }, 
-                    label = { Text(stringResource(R.string.email)) }, 
-                    modifier = Modifier.fillMaxWidth(), 
-                    singleLine = true, 
-                    colors = inputColors, 
-                    shape = RoundedCornerShape(20.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 72.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                OshSuLogo(
+                    modifier = Modifier
+                        .width(220.dp)
+                        .height(84.dp),
+                    themeMode = vm.themeMode
                 )
-                
-                Spacer(Modifier.height(16.dp))
-                
-                // Password Field
-                OutlinedTextField(
-                    value = vm.loginPass, 
-                    onValueChange = { vm.loginPass = it }, 
-                    label = { Text(stringResource(R.string.password)) }, 
-                    modifier = Modifier.fillMaxWidth(), 
-                    singleLine = true, 
-                    visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    trailingIcon = {
-                        val image = if (isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff
-                        val description = if (isPasswordVisible) stringResource(R.string.desc_hide_password) else stringResource(R.string.desc_show_password)
 
-                        IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
-                            Icon(imageVector = image, contentDescription = description)
-                        }
-                    },
-                    colors = inputColors, 
-                    shape = RoundedCornerShape(20.dp)
-                )
-                
                 Spacer(Modifier.height(12.dp))
-                
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = vm.rememberMe, onCheckedChange = { vm.rememberMe = it }); Spacer(Modifier.width(4.dp))
-                    Text(text = stringResource(R.string.remember_me), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
+
+                if (vm.isAddingAccount) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ) {
+                        Text(
+                            text = stringResource(R.string.signing_in_as),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
+                } else {
+                    Text(
+                        text = stringResource(R.string.app_name_display),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(28.dp))
                 }
-                if (vm.errorMsg != null) { Spacer(Modifier.height(16.dp)); Text(vm.errorMsg!!, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium) }
-                Spacer(Modifier.height(32.dp))
-                
-                Button(
-                    onClick = { vm.login(vm.loginEmail, vm.loginPass) }, 
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 64.dp), 
-                    enabled = !vm.isLoading, 
-                    shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
-                ) { 
-                    if (vm.isLoading) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
-                    } else {
-                        Text(stringResource(R.string.sign_in), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center) 
+
+                ThemedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    materialColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    glassmorphismEnabled = vm.glassmorphismEnabled
+                ) {
+                    Text(
+                        text = stringResource(R.string.sign_in),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Spacer(Modifier.height(20.dp))
+
+                    OutlinedTextField(
+                        value = vm.loginEmail,
+                        onValueChange = { vm.loginEmail = it },
+                        label = { Text(stringResource(R.string.email)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.AlternateEmail,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_email_input"),
+                        singleLine = true,
+                        colors = inputColors,
+                        shape = RoundedCornerShape(18.dp),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next
+                        )
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    OutlinedTextField(
+                        value = vm.loginPass,
+                        onValueChange = { vm.loginPass = it },
+                        label = { Text(stringResource(R.string.password)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("login_password_input"),
+                        singleLine = true,
+                        visualTransformation = if (isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (!vm.isLoading) vm.login(vm.loginEmail, vm.loginPass)
+                            }
+                        ),
+                        trailingIcon = {
+                            val image = if (isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff
+                            val description = if (isPasswordVisible) stringResource(R.string.desc_hide_password) else stringResource(R.string.desc_show_password)
+                            IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
+                                Icon(imageVector = image, contentDescription = description)
+                            }
+                        },
+                        colors = inputColors,
+                        shape = RoundedCornerShape(18.dp)
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { vm.rememberMe = !vm.rememberMe }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = vm.rememberMe,
+                            onCheckedChange = { vm.rememberMe = it },
+                            modifier = Modifier.testTag("login_remember_checkbox")
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.remember_me),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    AnimatedVisibility(visible = vm.errorMsg != null) {
+                        vm.errorMsg?.let { msg ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ErrorOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = msg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(22.dp))
+
+                    Button(
+                        onClick = { vm.login(vm.loginEmail, vm.loginPass) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .testTag("login_submit_button"),
+                        enabled = !vm.isLoading,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
+                    ) {
+                        if (vm.isLoading) {
+                            CircularProgressIndicator(
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.sign_in),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             }
         }
+
         if (showSettingsSheet) {
             val glassmorphismEnabled = vm.glassmorphismEnabled
-            val sheetColor = if (glassmorphismEnabled) MaterialTheme.colorScheme.surface.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surface
             ModalBottomSheet(
-                onDismissRequest = { showSettingsSheet = false }, 
-                containerColor = sheetColor, 
-                contentColor = MaterialTheme.colorScheme.onSurface
+                onDismissRequest = { showSettingsSheet = false },
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) }
             ) {
-                Column(modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 48.dp)) {
-                    Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 24.dp), color = MaterialTheme.colorScheme.onSurface)
-                    // Using Shared Component
-                    SettingsDropdown(label = stringResource(R.string.appearance), options = listOf(stringResource(R.string.follow_system) to "SYSTEM", stringResource(R.string.light_mode) to "LIGHT", stringResource(R.string.dark_mode) to "DARK", stringResource(R.string.glass_mode) to "GLASS", stringResource(R.string.glass_dark_mode) to "GLASS_DARK"), currentValue = vm.themeMode, onOptionSelected = { vm.setTheme(it) }, themeMode = vm.themeMode, glassmorphismEnabled = glassmorphismEnabled)
-                    Spacer(modifier = Modifier.height(24.dp))
-                    SettingsDropdown(label = stringResource(R.string.language), options = listOf("English" to "en", "Русский" to "ru", "Кыргызча" to "ky"), currentValue = vm.language, onOptionSelected = { selectedLang -> if (vm.language != selectedLang) { vm.setAppLanguage(selectedLang); (context as? MainActivity)?.restartApp() } }, themeMode = vm.themeMode, glassmorphismEnabled = glassmorphismEnabled)
+                Column(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = 32.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 24.dp),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    SettingsDropdown(
+                        label = stringResource(R.string.appearance),
+                        options = listOf(
+                            stringResource(R.string.follow_system) to "SYSTEM",
+                            stringResource(R.string.light_mode) to "LIGHT",
+                            stringResource(R.string.dark_mode) to "DARK",
+                            stringResource(R.string.glass_mode) to "GLASS",
+                            stringResource(R.string.glass_dark_mode) to "GLASS_DARK"
+                        ),
+                        currentValue = vm.themeMode,
+                        onOptionSelected = { vm.setTheme(it) },
+                        themeMode = vm.themeMode,
+                        glassmorphismEnabled = glassmorphismEnabled
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    SettingsDropdown(
+                        label = stringResource(R.string.language),
+                        options = listOf("English" to "en", "Русский" to "ru", "Кыргызча" to "ky"),
+                        currentValue = vm.language,
+                        onOptionSelected = { selectedLang ->
+                            if (vm.language != selectedLang) {
+                                vm.setAppLanguage(selectedLang)
+                                (context as? MainActivity)?.restartApp()
+                            }
+                        },
+                        themeMode = vm.themeMode,
+                        glassmorphismEnabled = glassmorphismEnabled
+                    )
                 }
             }
         }

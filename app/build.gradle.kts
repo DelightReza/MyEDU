@@ -12,8 +12,8 @@ android {
         applicationId = "myedu.oshsu.kg"
         minSdk = 24
         targetSdk = 34
-        versionCode = 510
-        versionName = "5.1"
+        versionCode = 520
+        versionName = "5.2"
     }
 
     signingConfigs {

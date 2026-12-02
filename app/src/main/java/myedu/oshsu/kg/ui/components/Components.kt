@@ -1,48 +1,52 @@
 package myedu.oshsu.kg.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import myedu.oshsu.kg.R
+import myedu.oshsu.kg.ui.theme.LocalSemanticColors
 
 @Composable
 fun OshSuLogo(modifier: Modifier = Modifier, themeMode: String = "SYSTEM") {
     val isDark = when (themeMode) {
         "DARK", "GLASS_DARK" -> true
-        "LIGHT", "GLASS"     -> false
-        else                 -> isSystemInDarkTheme()
+        "LIGHT", "GLASS" -> false
+        else -> isSystemInDarkTheme()
     }
     Image(
         painter = painterResource(if (isDark) R.drawable.logo_white else R.drawable.logo_dark),
@@ -53,39 +57,62 @@ fun OshSuLogo(modifier: Modifier = Modifier, themeMode: String = "SYSTEM") {
 }
 
 @Composable
-fun ThemedBackground(themeMode: String = "SYSTEM", glassmorphismEnabled: Boolean = false, content: @Composable BoxScope.() -> Unit) {
-    // Animate the glass gradient so it fades in/out rather than snapping
-    val gradientAlpha by animateFloatAsState(
+fun ThemedBackground(
+    themeMode: String = "SYSTEM",
+    glassmorphismEnabled: Boolean = false,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val glassAlpha by animateFloatAsState(
         targetValue = if (glassmorphismEnabled) 1f else 0f,
-        animationSpec = tween(durationMillis = 700),
+        animationSpec = tween(durationMillis = 550),
         label = "GlassBgAlpha"
     )
+    val primary = MaterialTheme.colorScheme.primary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val background = MaterialTheme.colorScheme.background
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // Background surface
         Surface(
-            color = MaterialTheme.colorScheme.background,
+            color = background,
             modifier = Modifier.fillMaxSize()
         ) {
-            // Glass gradient overlay — drawn at animated opacity
-            if (gradientAlpha > 0f) {
-                // Primary alpha 0.12, tertiary 0.08: subtle tint that defines the glass look
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f * gradientAlpha),
-                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.08f * gradientAlpha),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.95f)
-                                )
-                            )
-                        )
+            // Subtle atmospheric Material You tonal wash — richer in Glass mode, soft & airy in solid modes
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val topOrbStrength = 0.08f + 0.14f * glassAlpha
+                val sideOrbStrength = 0.05f + 0.12f * glassAlpha
+                val bottomOrbStrength = 0.04f + 0.08f * glassAlpha
+
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(primary.copy(alpha = topOrbStrength), Color.Transparent),
+                        center = Offset(size.width * 0.12f, size.height * 0.06f),
+                        radius = size.maxDimension * 0.55f
+                    ),
+                    radius = size.maxDimension * 0.55f,
+                    center = Offset(size.width * 0.12f, size.height * 0.06f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(tertiary.copy(alpha = sideOrbStrength), Color.Transparent),
+                        center = Offset(size.width * 0.92f, size.height * 0.28f),
+                        radius = size.maxDimension * 0.48f
+                    ),
+                    radius = size.maxDimension * 0.48f,
+                    center = Offset(size.width * 0.92f, size.height * 0.28f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(secondary.copy(alpha = bottomOrbStrength), Color.Transparent),
+                        center = Offset(size.width * 0.25f, size.height * 0.88f),
+                        radius = size.maxDimension * 0.50f
+                    ),
+                    radius = size.maxDimension * 0.50f,
+                    center = Offset(size.width * 0.25f, size.height * 0.88f)
                 )
             }
         }
 
-        // Content
         Box(Modifier.fillMaxSize(), content = content)
     }
 }
@@ -102,18 +129,22 @@ fun MyEduPullToRefreshBox(
         refreshing = isRefreshing,
         onRefresh = onRefresh
     )
-    
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .pullRefresh(pullRefreshState)
     ) {
         content()
-        
+
         PullRefreshIndicator(
             refreshing = isRefreshing,
             state = pullRefreshState,
-            modifier = Modifier.align(Alignment.TopCenter)
+            backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
         )
     }
 }
@@ -122,53 +153,54 @@ fun MyEduPullToRefreshBox(
 fun ThemedCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    materialColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    materialColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     glassmorphismEnabled: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(20.dp) // More rounded corners
-    
-    // For glassmorphism: higher transparency, subtle border, no blur on content
+    val shape = RoundedCornerShape(24.dp)
+
     val cardColor = if (glassmorphismEnabled) {
-        materialColor.copy(alpha = 0.3f) // More transparent for glass effect
+        materialColor.copy(alpha = 0.46f)
     } else {
         materialColor
     }
-    
-    val cardModifier = if (glassmorphismEnabled) {
-        modifier.then(Modifier.border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), shape))
+
+    val borderStroke = if (glassmorphismEnabled) {
+        BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     } else {
-        modifier
+        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f))
     }
-    
+
+    val elevation = CardDefaults.cardElevation(
+        defaultElevation = if (glassmorphismEnabled) 0.dp else 1.5.dp,
+        pressedElevation = if (glassmorphismEnabled) 0.dp else 3.dp
+    )
+
+    val colors = CardDefaults.cardColors(
+        containerColor = cardColor,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    )
+
     if (onClick != null) {
-        ElevatedCard(
+        Card(
             onClick = onClick,
-            modifier = cardModifier,
+            modifier = modifier,
             shape = shape,
-            elevation = CardDefaults.elevatedCardElevation(
-                defaultElevation = if (glassmorphismEnabled) 0.dp else 4.dp
-            ),
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = cardColor,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            )
+            border = borderStroke,
+            elevation = elevation,
+            colors = colors
         ) {
-            Column(Modifier.padding(20.dp), content = content) // Increased padding
+            Column(Modifier.padding(20.dp), content = content)
         }
     } else {
-        ElevatedCard(
-            modifier = cardModifier,
+        Card(
+            modifier = modifier,
             shape = shape,
-            elevation = CardDefaults.elevatedCardElevation(
-                defaultElevation = if (glassmorphismEnabled) 0.dp else 4.dp
-            ),
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = cardColor,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            )
+            border = borderStroke,
+            elevation = elevation,
+            colors = colors
         ) {
-            Column(Modifier.padding(20.dp), content = content) // Increased padding
+            Column(Modifier.padding(20.dp), content = content)
         }
     }
 }
@@ -183,59 +215,65 @@ fun BeautifulDocButton(
     glassmorphismEnabled: Boolean = false,
     onClick: () -> Unit
 ) {
+    val shape = RoundedCornerShape(22.dp)
     val containerColor = if (glassmorphismEnabled) {
-        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.46f)
     } else {
-        MaterialTheme.colorScheme.secondaryContainer
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
     }
-    val elevation = if (glassmorphismEnabled) 0.dp else 4.dp
-    
-    Button(
+    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+
+    Surface(
         onClick = onClick,
-        modifier = modifier
-            .defaultMinSize(minHeight = 60.dp)
-            .then(
-                if (glassmorphismEnabled) {
-                    Modifier.border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
-                } else {
-                    Modifier
-                }
-            ),
         enabled = !isLoading,
-        shape = RoundedCornerShape(20.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        modifier = modifier.defaultMinSize(minHeight = 92.dp),
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        border = BorderStroke(
+            width = if (glassmorphismEnabled) 0.75.dp else 0.5.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = if (glassmorphismEnabled) 0.3f else 0.14f)
         ),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = elevation)
+        shadowElevation = if (glassmorphismEnabled) 0.dp else 1.dp
     ) {
-        if (isLoading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                strokeWidth = 2.dp
-            )
-        } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxSize()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    icon,
-                    null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(22.dp) // Slightly larger icon
-                )
-                Spacer(Modifier.width(12.dp)) // More spacing
-                Text(
-                    text,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold, // Bolder text
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    textAlign = TextAlign.Center
-                )
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -243,91 +281,106 @@ fun BeautifulDocButton(
 @Composable
 fun InfoSection(title: String, themeMode: String = "SYSTEM") {
     Text(
-        title,
+        text = title,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp, start = 4.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp, start = 4.dp)
     )
 }
 
 @Composable
-fun DetailCard(icon: ImageVector, title: String, value: String?, themeMode: String = "SYSTEM", glassmorphismEnabled: Boolean = false) {
+fun DetailCard(
+    icon: ImageVector,
+    title: String,
+    value: String?,
+    themeMode: String = "SYSTEM",
+    glassmorphismEnabled: Boolean = false
+) {
     val cleaned = value?.trim()
-    if (cleaned.isNullOrEmpty() || 
-        cleaned.equals("null", true) || 
-        cleaned == "-" || 
-        cleaned == "0" || 
-        cleaned == "Unknown" || 
-        cleaned == "Неизвестно" || 
+    if (cleaned.isNullOrEmpty() ||
+        cleaned.equals("null", true) ||
+        cleaned == "-" ||
+        cleaned == "0" ||
+        cleaned == "Unknown" ||
+        cleaned == "Неизвестно" ||
         cleaned == "Белгисиз"
     ) return
 
     ThemedCard(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp),
         materialColor = MaterialTheme.colorScheme.surfaceContainerLow,
         glassmorphismEnabled = glassmorphismEnabled
-    ) { 
-        Row(verticalAlignment = Alignment.CenterVertically) { 
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer),
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    icon,
-                    null,
+                    imageVector = icon,
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            Spacer(Modifier.width(16.dp)) 
-            Column { 
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    title,
+                    text = title,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
-                    cleaned,
+                    text = cleaned,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold
-                ) 
-            } 
-        } 
+                )
+            }
+        }
     }
 }
 
 @Composable
 fun ScoreColumn(label: String, score: Double?, isTotal: Boolean = false) {
     val text = score?.toInt()?.toString() ?: "-"
+    val semantic = LocalSemanticColors.current
+    val scoreColor = when {
+        isTotal && (score ?: 0.0) >= 60 -> semantic.success
+        isTotal && (score ?: 0.0) >= 50 -> semantic.warning
+        isTotal -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurface
+    }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            label,
+            text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Spacer(Modifier.height(4.dp))
         Text(
-            text,
-            style = MaterialTheme.typography.bodyLarge,
+            text = text,
+            style = if (isTotal) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = if (isTotal && (score ?: 0.0) >= 50) Color(0xFF4CAF50)
-                  else if (isTotal) MaterialTheme.colorScheme.error
-                  else MaterialTheme.colorScheme.onSurface
+            color = scoreColor
         )
     }
 }
 
 @Composable
 fun SettingsDropdown(
-    label: String, 
-    options: List<Pair<String, String>>, 
-    currentValue: String, 
+    label: String,
+    options: List<Pair<String, String>>,
+    currentValue: String,
     onOptionSelected: (String) -> Unit,
     themeMode: String = "SYSTEM",
     glassmorphismEnabled: Boolean = false
@@ -336,23 +389,19 @@ fun SettingsDropdown(
     var dropdownWidth by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val displayValue = options.find { it.second == currentValue }?.first ?: options.first().first
-    
+
     val containerColor = if (glassmorphismEnabled) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.3f)
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.48f)
     } else {
-        MaterialTheme.colorScheme.surface
+        MaterialTheme.colorScheme.surfaceContainerLow
     }
-    val menuColor = if (glassmorphismEnabled) {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.3f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
-    }
-    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = if (glassmorphismEnabled) 0.2f else 1f)
-    val shape = RoundedCornerShape(16.dp)
+    val menuColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (glassmorphismEnabled) 0.45f else 0.5f)
+    val shape = RoundedCornerShape(20.dp)
 
     Column {
         InfoSection(label, themeMode)
-        
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -361,23 +410,18 @@ fun SettingsDropdown(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (glassmorphismEnabled) {
-                            Modifier.border(0.5.dp, borderColor, shape)
-                        } else {
-                            Modifier
-                        }
-                    )
+                    .defaultMinSize(minHeight = 56.dp)
+                    .clip(shape)
                     .clickable { expanded = true },
                 shape = shape,
                 color = containerColor,
-                border = if (!glassmorphismEnabled) BorderStroke(2.dp, borderColor) else null,
-                shadowElevation = if (glassmorphismEnabled) 0.dp else 2.dp
+                border = BorderStroke(if (expanded) 1.5.dp else 0.75.dp, if (expanded) MaterialTheme.colorScheme.primary else borderColor),
+                shadowElevation = if (glassmorphismEnabled) 0.dp else 1.dp
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 18.dp), // More padding
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -385,35 +429,60 @@ fun SettingsDropdown(
                         text = displayValue,
                         color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
-                        contentDescription = stringResource(R.string.desc_dropdown),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.desc_dropdown),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
-            
+
             DropdownMenu(
-                expanded = expanded, 
+                expanded = expanded,
                 onDismissRequest = { expanded = false },
                 modifier = Modifier
                     .width(with(density) { dropdownWidth.toDp() })
-                    .background(menuColor)
+                    .background(menuColor, RoundedCornerShape(18.dp))
             ) {
                 options.forEach { (name, value) ->
+                    val isSelected = value == currentValue
                     DropdownMenuItem(
-                        text = { 
+                        text = {
                             Text(
-                                text = name, 
-                                color = MaterialTheme.colorScheme.onSurface, 
-                                fontWeight = if(value == currentValue) FontWeight.Bold else FontWeight.Normal
-                            ) 
+                                text = name,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
                         },
-                        onClick = { 
+                        trailingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else null,
+                        onClick = {
                             onOptionSelected(value)
-                            expanded = false 
+                            expanded = false
                         }
                     )
                 }

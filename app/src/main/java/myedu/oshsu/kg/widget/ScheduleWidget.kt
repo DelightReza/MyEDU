@@ -1,7 +1,6 @@
 package myedu.oshsu.kg.widget
 
 import android.content.Context
-import myedu.oshsu.kg.AccountManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -15,34 +14,30 @@ import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.runBlocking
+import myedu.oshsu.kg.AccountManager
 import myedu.oshsu.kg.MainActivity
 import myedu.oshsu.kg.PrefsManager
 import myedu.oshsu.kg.R
 
 class ScheduleWidget : GlanceAppWidget() {
-    
-    // Define different size modes for the widget
+
     override val sizeMode: SizeMode = SizeMode.Responsive(
         setOf(
-            // Small: 2x2 cells (compact view, 1-2 classes)
             DpSize(180.dp, 110.dp),
-            // Medium: 4x2 cells (normal view, 2-3 classes)
             DpSize(250.dp, 110.dp),
-            // Large: 4x3 cells (expanded view, more classes)
             DpSize(250.dp, 200.dp),
-            // Extra Large: 4x4+ cells (full view, all classes)
             DpSize(250.dp, 300.dp)
         )
     )
-    
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             GlanceTheme {
@@ -50,7 +45,7 @@ class ScheduleWidget : GlanceAppWidget() {
             }
         }
     }
-    
+
     @Composable
     private fun WidgetContent() {
         val context = LocalContext.current
@@ -58,103 +53,94 @@ class ScheduleWidget : GlanceAppWidget() {
         val accountManager = AccountManager(context)
         val activeAccountId = accountManager.getActiveAccountId() ?: "default"
         val prefs = PrefsManager(context, activeAccountId)
-        
-        // Determine widget size category
+
         val widgetHeight = size.height.value
         val widgetWidth = size.width.value
         val isSmall = widgetHeight < 150 && widgetWidth < 220
         val isMedium = widgetHeight < 180 && !isSmall
         val isLarge = widgetHeight < 280 && !isSmall && !isMedium
-        // Extra large is anything bigger
-        
-        // Get display metrics to adapt to screen size (tablet vs phone)
+
         val displayMetrics = context.resources.displayMetrics
         val isTablet = displayMetrics.widthPixels >= 600 * displayMetrics.density
-        
-        // Scale font sizes based on both widget size and device type
+
         val scaleFactor = when {
-            isSmall -> 0.85f
+            isSmall -> 0.88f
             isMedium -> 1.0f
-            isLarge -> 1.1f
-            else -> 1.2f
+            isLarge -> 1.08f
+            else -> 1.14f
         }
-        
-        val tabletMultiplier = if (isTablet) 1.3f else 1.0f
+
+        val tabletMultiplier = if (isTablet) 1.25f else 1.0f
         val totalScale = scaleFactor * tabletMultiplier
-        
+
         val headerSize = (14 * totalScale).sp
         val timeSize = (11 * totalScale).sp
-        val subjectSize = (12 * totalScale).sp
-        val locationSize = (10 * totalScale).sp
+        val subjectSize = (12.5f * totalScale).sp
+        val locationSize = (10.5f * totalScale).sp
         val noClassSize = (12 * totalScale).sp
-        
-        // Load schedule and timeMap from Room Database first, fallback to SharedPreferences
-        // Note: In widgets, we use blocking Room calls which is acceptable as widgets run in background
+
         val schedule = try {
             val repository = prefs.getRepository()
             val roomSchedule = runBlocking { repository.getAllSchedulesSync() }
             if (roomSchedule.isNotEmpty()) {
                 roomSchedule
             } else {
-                // Fallback to SharedPreferences
                 prefs.loadList<myedu.oshsu.kg.ScheduleItem>("schedule_list")
             }
         } catch (e: Exception) {
-            // Final fallback to SharedPreferences on error
             try {
                 prefs.loadList<myedu.oshsu.kg.ScheduleItem>("schedule_list")
             } catch (e2: Exception) {
                 emptyList()
             }
         }
-        
+
         val timeMap = try {
             val repository = prefs.getRepository()
             val roomTimeMap = runBlocking { repository.getTimeMapSync() }
             if (roomTimeMap.isNotEmpty()) {
                 roomTimeMap
             } else {
-                // Fallback to SharedPreferences
                 val timeMapJson = prefs.prefs.getString("time_map", null)
                 parseTimeMap(timeMapJson)
             }
         } catch (e: Exception) {
             emptyMap()
         }
-        
+
         val language = try {
             prefs.prefs.getString("language_pref", "\"en\"")?.replace("\"", "") ?: "en"
         } catch (e: Exception) {
             "en"
         }
-        
-        // Get all classes for today (with 8 PM logic)
+
         val todayClasses = WidgetHelper.getTodayClasses(schedule)
         val isShowingTomorrow = WidgetHelper.isShowingTomorrow()
-        
-        // Limit classes shown based on widget size
+
         val maxClassesToShow = when {
-            isSmall -> 1  // Compact: show only next class
-            isMedium -> 2  // Normal: show 2 classes
-            isLarge -> 4   // Large: show up to 4 classes
-            else -> Int.MAX_VALUE  // Extra large: show all classes
+            isSmall -> 1
+            isMedium -> 2
+            isLarge -> 4
+            else -> 6
         }
         val classesToDisplay = todayClasses.take(maxClassesToShow)
         val hasMoreClasses = todayClasses.size > maxClassesToShow
-        
+
+        // Dynamic Material You container powered by GlanceTheme.colors
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(androidx.compose.ui.graphics.Color.White)
-                .padding(12.dp)
+                .background(GlanceTheme.colors.surface)
+                .cornerRadius(24.dp)
+                .padding(14.dp)
                 .clickable(actionStartActivity<MainActivity>()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalAlignment = Alignment.CenterHorizontally
+            verticalAlignment = Alignment.Top,
+            horizontalAlignment = Alignment.Start
         ) {
-            // Header with count indicator
+            // Header row with title + count pill
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontalAlignment = Alignment.Start,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -166,152 +152,142 @@ class ScheduleWidget : GlanceAppWidget() {
                     style = TextStyle(
                         fontSize = headerSize,
                         fontWeight = FontWeight.Bold,
-                        color = ColorProvider(androidx.compose.ui.graphics.Color(0xFF1976D2))
-                    )
+                        color = GlanceTheme.colors.onSurface
+                    ),
+                    modifier = GlanceModifier.defaultWeight(),
+                    maxLines = 1
                 )
-                if (!isSmall && todayClasses.isNotEmpty()) {
-                    Spacer(modifier = GlanceModifier.width(4.dp))
+                if (todayClasses.isNotEmpty()) {
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    Box(
+                        modifier = GlanceModifier
+                            .background(GlanceTheme.colors.primaryContainer)
+                            .cornerRadius(12.dp)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${todayClasses.size}",
+                            style = TextStyle(
+                                fontSize = (timeSize.value * 0.95f).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = GlanceTheme.colors.onPrimaryContainer
+                            )
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = GlanceModifier.height(10.dp))
+
+            if (todayClasses.isEmpty()) {
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .background(GlanceTheme.colors.secondaryContainer)
+                        .cornerRadius(16.dp)
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
-                        text = "(${todayClasses.size})",
+                        text = context.getString(R.string.no_classes),
                         style = TextStyle(
-                            fontSize = (headerSize.value * 0.8).sp,
-                            color = ColorProvider(androidx.compose.ui.graphics.Color(0xFF757575))
+                            fontSize = noClassSize,
+                            fontWeight = FontWeight.Medium,
+                            color = GlanceTheme.colors.onSecondaryContainer
                         )
                     )
                 }
-            }
-            
-            Spacer(modifier = GlanceModifier.height(8.dp))
-            
-            if (todayClasses.isEmpty()) {
-                Text(
-                    text = context.getString(R.string.no_classes),
-                    style = TextStyle(
-                        fontSize = noClassSize,
-                        color = ColorProvider(androidx.compose.ui.graphics.Color(0xFF424242))
-                    )
-                )
             } else {
-                // Show limited classes based on widget size
                 classesToDisplay.forEachIndexed { index, classItem ->
                     if (index > 0) {
                         Spacer(modifier = GlanceModifier.height(8.dp))
                     }
-                    
-                    ClassRow(classItem, timeMap, language, context, timeSize, subjectSize, locationSize, isSmall)
+                    ClassRow(classItem, timeMap, language, timeSize, subjectSize, locationSize, isSmall)
                 }
-                
-                // Show "and X more" indicator if there are hidden classes
+
                 if (hasMoreClasses && !isSmall) {
-                    Spacer(modifier = GlanceModifier.height(4.dp))
+                    Spacer(modifier = GlanceModifier.height(6.dp))
                     Text(
                         text = context.getString(R.string.and_more, todayClasses.size - maxClassesToShow),
                         style = TextStyle(
-                            fontSize = (locationSize.value * 0.9).sp,
-                            color = ColorProvider(androidx.compose.ui.graphics.Color(0xFF757575))
+                            fontSize = locationSize,
+                            fontWeight = FontWeight.Medium,
+                            color = GlanceTheme.colors.primary
                         )
                     )
                 }
             }
         }
     }
-    
+
     @Composable
     private fun ClassRow(
         classItem: myedu.oshsu.kg.ScheduleItem,
         timeMap: Map<Int, String>,
         language: String,
-        context: Context,
         timeSize: androidx.compose.ui.unit.TextUnit,
         subjectSize: androidx.compose.ui.unit.TextUnit,
         locationSize: androidx.compose.ui.unit.TextUnit,
         isCompact: Boolean = false
     ) {
-        val timeString = timeMap[classItem.id_lesson] ?: "N/A"
+        val timeString = timeMap[classItem.id_lesson] ?: "#${classItem.id_lesson}"
+        val shortTime = timeString.split("-").firstOrNull()?.trim() ?: timeString
         val subjectName = classItem.subject?.get(language) ?: "Unknown"
         val roomName = classItem.room?.name_en ?: "?"
-        
-        if (isCompact) {
-            // Compact layout for small widgets - show all in one line
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalAlignment = Alignment.CenterHorizontally
+        val buildingName = classItem.classroom?.building?.getName(language) ?: ""
+        val location = if (buildingName.isNotBlank()) "$roomName • $buildingName" else roomName
+
+        Row(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .background(GlanceTheme.colors.secondaryContainer)
+                .cornerRadius(16.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = GlanceModifier
+                    .background(GlanceTheme.colors.primaryContainer)
+                    .cornerRadius(10.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = timeString,
+                    text = if (isCompact) shortTime else timeString,
                     style = TextStyle(
                         fontSize = timeSize,
                         fontWeight = FontWeight.Bold,
-                        color = ColorProvider(androidx.compose.ui.graphics.Color(0xFF1976D2))
-                    )
+                        color = GlanceTheme.colors.onPrimaryContainer
+                    ),
+                    maxLines = 1
                 )
-                Spacer(modifier = GlanceModifier.width(6.dp))
-                Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
-                        text = subjectName,
-                        style = TextStyle(
-                            fontSize = subjectSize,
-                            fontWeight = FontWeight.Medium,
-                            color = ColorProvider(androidx.compose.ui.graphics.Color(0xFF212121))
-                        ),
-                        maxLines = 1
-                    )
-                    Text(
-                        text = roomName,
-                        style = TextStyle(
-                            fontSize = (locationSize.value * 0.9).sp,
-                            color = ColorProvider(androidx.compose.ui.graphics.Color(0xFF757575))
-                        ),
-                        maxLines = 1
-                    )
-                }
             }
-        } else {
-            // Normal layout for larger widgets
-            Column(
-                modifier = GlanceModifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Time
-                Text(
-                    text = timeString,
-                    style = TextStyle(
-                        fontSize = timeSize,
-                        fontWeight = FontWeight.Medium,
-                        color = ColorProvider(androidx.compose.ui.graphics.Color(0xFF1976D2))
-                    )
-                )
-                
-                Spacer(modifier = GlanceModifier.height(2.dp))
-                
-                // Subject
+
+            Spacer(modifier = GlanceModifier.width(8.dp))
+
+            Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
                     text = subjectName,
                     style = TextStyle(
                         fontSize = subjectSize,
                         fontWeight = FontWeight.Bold,
-                        color = ColorProvider(androidx.compose.ui.graphics.Color(0xFF212121))
-                    )
+                        color = GlanceTheme.colors.onSecondaryContainer
+                    ),
+                    maxLines = 1
                 )
-                
-                Spacer(modifier = GlanceModifier.height(2.dp))
-                
-                // Location
-                val buildingName = classItem.classroom?.building?.getName(language) ?: ""
-                val location = if (buildingName.isNotBlank()) "$buildingName, $roomName" else "Room $roomName"
-                
                 Text(
                     text = location,
                     style = TextStyle(
                         fontSize = locationSize,
-                        color = ColorProvider(androidx.compose.ui.graphics.Color(0xFF757575))
-                    )
+                        color = GlanceTheme.colors.onSurfaceVariant
+                    ),
+                    maxLines = 1
                 )
             }
         }
     }
-    
+
     private fun parseTimeMap(json: String?): Map<Int, String> {
         if (json == null) return emptyMap()
         return try {

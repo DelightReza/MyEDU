@@ -7,20 +7,30 @@ import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.launch
 import myedu.oshsu.kg.database.MyEduRepository
 
-class PrefsManager(private val context: Context, accountId: String = "default") {
+class PrefsManager(
+    private val context: Context,
+    val accountId: String = "default",
+    allowLegacyMigration: Boolean = false
+) {
     // @PublishedApi makes these accessible to the inline function below
     @PublishedApi
     internal val prefs: SharedPreferences = run {
         val targetName = "myedu_offline_cache_$accountId"
         val targetPrefs = context.getSharedPreferences(targetName, Context.MODE_PRIVATE)
-        // One-time migration: if the account-specific file is empty, copy data from the
-        // legacy single-file cache ("myedu_offline_cache") or from the intermediate
-        // "myedu_offline_cache_default" file so existing users don't lose their data.
-        if (targetPrefs.all.isEmpty()) {
+        // One-time migration: only when explicitly allowed (single legacy account upgrade),
+        // copy data from the legacy single-file cache ("myedu_offline_cache") or from
+        // "myedu_offline_cache_default" so existing users don't lose data without polluting
+        // newly added secondary accounts.
+        if (allowLegacyMigration && targetPrefs.all.isEmpty()) {
             val legacy = context.getSharedPreferences("myedu_offline_cache", Context.MODE_PRIVATE)
-            val source = if (legacy.all.isNotEmpty()) legacy
-                         else context.getSharedPreferences("myedu_offline_cache_default", Context.MODE_PRIVATE)
-            if (source.all.isNotEmpty()) {
+            val source = if (legacy.all.isNotEmpty()) {
+                legacy
+            } else if (accountId != "default") {
+                context.getSharedPreferences("myedu_offline_cache_default", Context.MODE_PRIVATE)
+            } else {
+                null
+            }
+            if (source != null && source.all.isNotEmpty()) {
                 val editor = targetPrefs.edit()
                 for ((key, value) in source.all) {
                     when (value) {

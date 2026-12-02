@@ -2,104 +2,120 @@ package myedu.oshsu.kg.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// --- MATERIAL DESIGN 3 COMPLETE COLOR SYSTEM ---
+// --- MATERIAL DESIGN 3 EXPRESSIVE FALLBACK PALETTE (Android 7–11) ---
+// On Android 12+, Dynamic Material You wallpaper colors take primary precedence
+// across Light, Dark, and Glass modes.
 
-// PRIMARY PALETTE
-val PrimaryBlue = Color(0xFF1E88E5) // More vibrant blue
+// PRIMARY — OshSU Royal Cobalt
+val PrimaryBlue = Color(0xFF1A56DB)
 val OnPrimaryBlue = Color(0xFFFFFFFF)
-val PrimaryContainer = Color(0xFFE3F2FD) // Lighter, more modern container
-val OnPrimaryContainer = Color(0xFF0D47A1)
+val PrimaryContainer = Color(0xFFDCE6FF)
+val OnPrimaryContainer = Color(0xFF06205A)
 
-// SECONDARY PALETTE
-val SecondaryBlue = Color(0xFF5E6A82) // Slightly lighter
+// SECONDARY — Refined Academic Slate
+val SecondaryBlue = Color(0xFF4F5D78)
 val OnSecondaryBlue = Color(0xFFFFFFFF)
-val SecondaryContainer = Color(0xFFE8EAF6) // More vibrant secondary container
-val OnSecondaryContainer = Color(0xFF1A237E)
+val SecondaryContainer = Color(0xFFE0E7F7)
+val OnSecondaryContainer = Color(0xFF152038)
 
-// TERTIARY PALETTE
-val TertiaryCyan = Color(0xFF00ACC1) // Brighter cyan
+// TERTIARY — Luminous Teal Accent
+val TertiaryCyan = Color(0xFF006E7B)
 val OnTertiaryCyan = Color(0xFFFFFFFF)
-val TertiaryContainer = Color(0xFFB2EBF2) // More vibrant cyan container
-val OnTertiaryContainer = Color(0xFF006064)
+val TertiaryContainer = Color(0xFFA7F0FA)
+val OnTertiaryContainer = Color(0xFF002025)
 
-// ERROR PALETTE
+// ERROR
 val ErrorRed = Color(0xFFBA1A1A)
 val OnErrorRed = Color(0xFFFFFFFF)
 val ErrorContainer = Color(0xFFFFDAD6)
 val OnErrorContainer = Color(0xFF410002)
 
-// NEUTRAL PALETTE (LIGHT MODE)
-val Background = Color(0xFFFAFBFF) // Subtle blue tint
-val OnBackground = Color(0xFF1A1C1E)
-val Surface = Color(0xFFFFFFFF)
-val OnSurface = Color(0xFF1A1C1E)
-val SurfaceVariant = Color(0xFFE1E2EC)
-val OnSurfaceVariant = Color(0xFF44464F)
-val Outline = Color(0xFF74777F)
-val OutlineVariant = Color(0xFFC4C6D0)
+// NEUTRAL SURFACES (LIGHT MODE)
+val Background = Color(0xFFF8F9FD)
+val OnBackground = Color(0xFF171A21)
+val Surface = Color(0xFFF8F9FD)
+val OnSurface = Color(0xFF171A21)
+val SurfaceVariant = Color(0xFFE1E4EF)
+val OnSurfaceVariant = Color(0xFF444857)
+val Outline = Color(0xFF747888)
+val OutlineVariant = Color(0xFFC5C8D6)
 val Scrim = Color(0xFF000000)
 
-// INVERSE COLORS (LIGHT MODE)
-val InverseSurface = Color(0xFF2F3033)
-val InverseOnSurface = Color(0xFFF1F0F4)
-val InversePrimary = Color(0xFF90CAF9)
+val InverseSurface = Color(0xFF2C2F38)
+val InverseOnSurface = Color(0xFFF0F2F8)
+val InversePrimary = Color(0xFFB1C6FF)
 
-// SURFACE TONES (LIGHT MODE) - MD3 Elevation System
-val SurfaceDim = Color(0xFFDDD9E0)
-val SurfaceBright = Color(0xFFFDFBFF)
+val SurfaceDim = Color(0xFFD8DBE4)
+val SurfaceBright = Color(0xFFFCFDFE)
 val SurfaceContainerLowest = Color(0xFFFFFFFF)
-val SurfaceContainerLow = Color(0xFFF7F5FA)
-val SurfaceContainer = Color(0xFFF1EFF5)
-val SurfaceContainerHigh = Color(0xFFEBE9EF)
-val SurfaceContainerHighest = Color(0xFFE5E3E9)
+val SurfaceContainerLow = Color(0xFFF3F5FB)
+val SurfaceContainer = Color(0xFFECEFF7)
+val SurfaceContainerHigh = Color(0xFFE6E9F2)
+val SurfaceContainerHighest = Color(0xFFDFE3ED)
 
-// --- DARK MODE COLORS ---
+// --- DARK MODE FALLBACK PALETTE ---
+val PrimaryBlueDark = Color(0xFFAEC6FF)
+val OnPrimaryBlueDark = Color(0xFF002B75)
+val PrimaryContainerDark = Color(0xFF0E3FA5)
+val OnPrimaryContainerDark = Color(0xFFDCE6FF)
 
-// PRIMARY PALETTE (DARK)
-val PrimaryBlueDark = Color(0xFF90CAF9) // Brighter for dark mode
-val OnPrimaryBlueDark = Color(0xFF003C71)
-val PrimaryContainerDark = Color(0xFF1565C0) // More vibrant dark container
-val OnPrimaryContainerDark = Color(0xFFE3F2FD)
+val SecondaryBlueDark = Color(0xFFBDC7DF)
+val OnSecondaryBlueDark = Color(0xFF263147)
+val SecondaryContainerDark = Color(0xFF3A465E)
+val OnSecondaryContainerDark = Color(0xFFE0E7F7)
 
-// SECONDARY PALETTE (DARK)
-val SecondaryBlueDark = Color(0xFFC5CAE9) // More vibrant
-val OnSecondaryBlueDark = Color(0xFF2C3142)
-val SecondaryContainerDark = Color(0xFF475164) // Better contrast
-val OnSecondaryContainerDark = Color(0xFFE8EAF6)
+val TertiaryCyanDark = Color(0xFF6CD6E5)
+val OnTertiaryCyanDark = Color(0xFF00363E)
+val TertiaryContainerDark = Color(0xFF004F5A)
+val OnTertiaryContainerDark = Color(0xFFA7F0FA)
 
-// TERTIARY PALETTE (DARK)
-val TertiaryCyanDark = Color(0xFF80DEEA)
-val OnTertiaryCyanDark = Color(0xFF00363D)
-val TertiaryContainerDark = Color(0xFF004F58)
-val OnTertiaryContainerDark = Color(0xFFB2EBF2)
-
-// ERROR PALETTE (DARK)
 val ErrorRedDark = Color(0xFFFFB4AB)
 val OnErrorRedDark = Color(0xFF690005)
 val ErrorContainerDark = Color(0xFF93000A)
 val OnErrorContainerDark = Color(0xFFFFDAD6)
 
-// NEUTRAL PALETTE (DARK MODE)
-val BackgroundDark = Color(0xFF1A1C1E)
-val OnBackgroundDark = Color(0xFFE3E2E6)
-val SurfaceDark = Color(0xFF1A1C1E)
-val OnSurfaceDark = Color(0xFFE3E2E6)
-val SurfaceVariantDark = Color(0xFF44464F)
-val OnSurfaceVariantDark = Color(0xFFC4C6D0)
-val OutlineDark = Color(0xFF8E9099)
-val OutlineVariantDark = Color(0xFF44464F)
+val BackgroundDark = Color(0xFF10131A)
+val OnBackgroundDark = Color(0xFFE4E7F0)
+val SurfaceDark = Color(0xFF10131A)
+val OnSurfaceDark = Color(0xFFE4E7F0)
+val SurfaceVariantDark = Color(0xFF424654)
+val OnSurfaceVariantDark = Color(0xFFC4C7D6)
+val OutlineDark = Color(0xFF8E91A1)
+val OutlineVariantDark = Color(0xFF3E4250)
 val ScrimDark = Color(0xFF000000)
 
-// INVERSE COLORS (DARK MODE)
-val InverseSurfaceDark = Color(0xFFE3E2E6)
-val InverseOnSurfaceDark = Color(0xFF2F3033)
-val InversePrimaryDark = Color(0xFF1E88E5)
+val InverseSurfaceDark = Color(0xFFE4E7F0)
+val InverseOnSurfaceDark = Color(0xFF2C2F38)
+val InversePrimaryDark = Color(0xFF1A56DB)
 
-// SURFACE TONES (DARK MODE) - MD3 Elevation System
-val SurfaceDimDark = Color(0xFF1A1C1E)
-val SurfaceBrightDark = Color(0xFF403F43)
-val SurfaceContainerLowestDark = Color(0xFF0F1113)
-val SurfaceContainerLowDark = Color(0xFF22242B)
-val SurfaceContainerDark = Color(0xFF26282F)
-val SurfaceContainerHighDark = Color(0xFF313339)
-val SurfaceContainerHighestDark = Color(0xFF3B3D44)
+val SurfaceDimDark = Color(0xFF10131A)
+val SurfaceBrightDark = Color(0xFF353944)
+val SurfaceContainerLowestDark = Color(0xFF0B0E14)
+val SurfaceContainerLowDark = Color(0xFF181C25)
+val SurfaceContainerDark = Color(0xFF1D222C)
+val SurfaceContainerHighDark = Color(0xFF272C38)
+val SurfaceContainerHighestDark = Color(0xFF323745)
+
+// --- THEME-HARMONIZED SEMANTIC STATUS TOKENS ---
+val SemanticSuccessLight = Color(0xFF137A4B)
+val SemanticOnSuccessLight = Color(0xFFFFFFFF)
+val SemanticSuccessContainerLight = Color(0xFFD1F4E1)
+val SemanticOnSuccessContainerLight = Color(0xFF064427)
+
+val SemanticSuccessDark = Color(0xFF6BE3A4)
+val SemanticOnSuccessDark = Color(0xFF00391F)
+val SemanticSuccessContainerDark = Color(0xFF0A5231)
+val SemanticOnSuccessContainerDark = Color(0xFFD1F4E1)
+
+val SemanticWarningLight = Color(0xFFB45309)
+val SemanticOnWarningLight = Color(0xFFFFFFFF)
+val SemanticWarningContainerLight = Color(0xFFFEF0D6)
+val SemanticOnWarningContainerLight = Color(0xFF5A2700)
+
+val SemanticWarningDark = Color(0xFFFFCA7A)
+val SemanticOnWarningDark = Color(0xFF472000)
+val SemanticWarningContainerDark = Color(0xFF663100)
+val SemanticOnWarningContainerDark = Color(0xFFFEF0D6)
+
+val SemanticInfoLight = Color(0xFF1D5FD4)
+val SemanticInfoDark = Color(0xFF8CB4FF)

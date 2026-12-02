@@ -5,47 +5,81 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
+@Immutable
+data class SemanticColors(
+    val success: Color,
+    val onSuccess: Color,
+    val successContainer: Color,
+    val onSuccessContainer: Color,
+    val warning: Color,
+    val onWarning: Color,
+    val warningContainer: Color,
+    val onWarningContainer: Color,
+    val info: Color,
+    val isDark: Boolean
+)
+
+private val LightSemanticColors = SemanticColors(
+    success = SemanticSuccessLight,
+    onSuccess = SemanticOnSuccessLight,
+    successContainer = SemanticSuccessContainerLight,
+    onSuccessContainer = SemanticOnSuccessContainerLight,
+    warning = SemanticWarningLight,
+    onWarning = SemanticOnWarningLight,
+    warningContainer = SemanticWarningContainerLight,
+    onWarningContainer = SemanticOnWarningContainerLight,
+    info = SemanticInfoLight,
+    isDark = false
+)
+
+private val DarkSemanticColors = SemanticColors(
+    success = SemanticSuccessDark,
+    onSuccess = SemanticOnSuccessDark,
+    successContainer = SemanticSuccessContainerDark,
+    onSuccessContainer = SemanticOnSuccessContainerDark,
+    warning = SemanticWarningDark,
+    onWarning = SemanticOnWarningDark,
+    warningContainer = SemanticWarningContainerDark,
+    onWarningContainer = SemanticOnWarningContainerDark,
+    info = SemanticInfoDark,
+    isDark = true
+)
+
+val LocalSemanticColors = staticCompositionLocalOf { LightSemanticColors }
+
 private val LightColorScheme = lightColorScheme(
-    // Primary colors
     primary = PrimaryBlue,
     onPrimary = OnPrimaryBlue,
     primaryContainer = PrimaryContainer,
     onPrimaryContainer = OnPrimaryContainer,
-    
-    // Secondary colors
     secondary = SecondaryBlue,
     onSecondary = OnSecondaryBlue,
     secondaryContainer = SecondaryContainer,
     onSecondaryContainer = OnSecondaryContainer,
-    
-    // Tertiary colors
     tertiary = TertiaryCyan,
     onTertiary = OnTertiaryCyan,
     tertiaryContainer = TertiaryContainer,
     onTertiaryContainer = OnTertiaryContainer,
-    
-    // Error colors
     error = ErrorRed,
     onError = OnErrorRed,
     errorContainer = ErrorContainer,
     onErrorContainer = OnErrorContainer,
-    
-    // Background and Surface
     background = Background,
     onBackground = OnBackground,
     surface = Surface,
     onSurface = OnSurface,
     surfaceVariant = SurfaceVariant,
     onSurfaceVariant = OnSurfaceVariant,
-    
-    // Surface tones (MD3 elevation system)
     surfaceDim = SurfaceDim,
     surfaceBright = SurfaceBright,
     surfaceContainerLowest = SurfaceContainerLowest,
@@ -53,54 +87,37 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainer = SurfaceContainer,
     surfaceContainerHigh = SurfaceContainerHigh,
     surfaceContainerHighest = SurfaceContainerHighest,
-    
-    // Outline colors
     outline = Outline,
     outlineVariant = OutlineVariant,
-    
-    // Inverse colors
     inverseSurface = InverseSurface,
     inverseOnSurface = InverseOnSurface,
     inversePrimary = InversePrimary,
-    
-    // Scrim
     scrim = Scrim
 )
 
 private val DarkColorScheme = darkColorScheme(
-    // Primary colors
     primary = PrimaryBlueDark,
     onPrimary = OnPrimaryBlueDark,
     primaryContainer = PrimaryContainerDark,
     onPrimaryContainer = OnPrimaryContainerDark,
-    
-    // Secondary colors
     secondary = SecondaryBlueDark,
     onSecondary = OnSecondaryBlueDark,
     secondaryContainer = SecondaryContainerDark,
     onSecondaryContainer = OnSecondaryContainerDark,
-    
-    // Tertiary colors
     tertiary = TertiaryCyanDark,
     onTertiary = OnTertiaryCyanDark,
     tertiaryContainer = TertiaryContainerDark,
     onTertiaryContainer = OnTertiaryContainerDark,
-    
-    // Error colors
     error = ErrorRedDark,
     onError = OnErrorRedDark,
     errorContainer = ErrorContainerDark,
     onErrorContainer = OnErrorContainerDark,
-    
-    // Background and Surface
     background = BackgroundDark,
     onBackground = OnBackgroundDark,
     surface = SurfaceDark,
     onSurface = OnSurfaceDark,
     surfaceVariant = SurfaceVariantDark,
     onSurfaceVariant = OnSurfaceVariantDark,
-    
-    // Surface tones (MD3 elevation system)
     surfaceDim = SurfaceDimDark,
     surfaceBright = SurfaceBrightDark,
     surfaceContainerLowest = SurfaceContainerLowestDark,
@@ -108,17 +125,11 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainer = SurfaceContainerDark,
     surfaceContainerHigh = SurfaceContainerHighDark,
     surfaceContainerHighest = SurfaceContainerHighestDark,
-    
-    // Outline colors
     outline = OutlineDark,
     outlineVariant = OutlineVariantDark,
-    
-    // Inverse colors
     inverseSurface = InverseSurfaceDark,
     inverseOnSurface = InverseOnSurfaceDark,
     inversePrimary = InversePrimaryDark,
-    
-    // Scrim
     scrim = ScrimDark
 )
 
@@ -129,42 +140,49 @@ fun MyEduTheme(
 ) {
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
-    
-    val isDark = when(themeMode) {
+
+    val isDark = when (themeMode) {
         "LIGHT" -> false
         "DARK" -> true
-        "GLASS" -> false  // Glass theme uses light base
-        "GLASS_DARK" -> true  // Glass Dark theme uses dark base
+        "GLASS" -> false
+        "GLASS_DARK" -> true
         else -> systemDark
     }
 
+    // Dynamic Material You wallpaper colors as primary across ALL theme modes on Android 12+
     val dynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     val colorScheme = when {
-        dynamicColor && themeMode != "GLASS" && themeMode != "GLASS_DARK" -> {
+        dynamicColor -> {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         isDark -> DarkColorScheme
         else -> LightColorScheme
     }
 
+    val semanticColors = if (isDark) DarkSemanticColors else LightSemanticColors
+
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            @Suppress("DEPRECATION")
             window.statusBarColor = Color.Transparent.toArgb()
+            @Suppress("DEPRECATION")
             window.navigationBarColor = Color.Transparent.toArgb()
-            
+
             val insetsController = WindowCompat.getInsetsController(window, view)
             insetsController.isAppearanceLightStatusBars = !isDark
             insetsController.isAppearanceLightNavigationBars = !isDark
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = AppTypography,
-        shapes = AppShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalSemanticColors provides semanticColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = AppTypography,
+            shapes = AppShapes,
+            content = content
+        )
+    }
 }

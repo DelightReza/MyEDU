@@ -190,7 +190,8 @@ data class MovementType(
     val name_ru: String?,
     val name_en: String?,
     val name_kg: String?,
-    val is_student: Boolean?
+    val is_student: Boolean?,
+    val id: Int? = null
 ) {
     fun getName(lang: String): String = when (lang) {
         "ky" -> name_kg ?: name_ru ?: "-"
@@ -248,7 +249,19 @@ data class NameObj(
 // --- SCHEDULE MODELS ---
 data class EduYear(val id: Int, val name_en: String?, val active: Boolean)
 data class ScheduleWrapper(val schedule_items: List<ScheduleItem>?)
-data class ScheduleItem(val day: Int, val id_lesson: Int, val subject: NameObj?, val teacher: TeacherObj?, val room: RoomObj?, val subject_type: NameObj?, val classroom: ClassroomObj?, val stream: StreamObj?)
+data class ScheduleItem(
+    val day: Int,
+    val id_lesson: Int,
+    val subject: NameObj?,
+    val teacher: TeacherObj?,
+    val room: RoomObj?,
+    val subject_type: NameObj?,
+    val classroom: ClassroomObj?,
+    val stream: StreamObj?,
+    val typeWeek: Int? = null,
+    val begin_week: String? = null,
+    val end_week: String? = null
+)
 data class StreamObj(val id: Int, val numeric: Int?)
 data class ClassroomObj(val building: BuildingObj?)
 
@@ -263,7 +276,12 @@ data class LessonTimeResponse(val id_lesson: Int, val begin_time: String?, val e
 data class LessonNum(val num: Int)
 
 // --- GRADES & TUITION ---
-data class PayStatusResponse(val paid_summa: Double?, val need_summa: Double?, val access_message: List<String>?) { fun getDebt(): Double = (need_summa ?: 0.0) - (paid_summa ?: 0.0) }
+data class PayStatusResponse(
+    val paid_summa: Double?,
+    val need_summa: Double?,
+    val access_message: List<String>?,
+    val is_access: Boolean? = null
+) { fun getDebt(): Double = (need_summa ?: 0.0) - (paid_summa ?: 0.0) }
 
 data class StudentPriceResponse(
     val id: Int,
@@ -281,7 +299,11 @@ data class PaymentDetail(
     val total: Double?,
     val paid: Double?,
     val tariff: String?,
-    val sourcePaymentTypeId: Int? = null
+    val sourcePaymentTypeId: Int? = null,
+    val discount: Double? = null,
+    val tariff_name: String? = null,
+    val credit: String? = null,
+    val id_payment_type: Int? = null
 ) {
     fun getRemaining(): Double = (total ?: 0.0) - (paid ?: 0.0)
 }
@@ -300,7 +322,17 @@ data class SessionSubjectWrapper(
     val idCurricula: Int? get() = curricula?.id
 }
 data class GraphicInfo(val begin: String?, val end: String?)
-data class CurriculaObj(val id: Int?)
+data class ConnCurriculaSubject(
+    val id: Int? = null,
+    val id_subject_type: Int? = null,
+    val workload: Int? = null,
+    val name_subject_type: NameObj? = null
+)
+data class CurriculaObj(
+    val id: Int?,
+    val id_edu_year: Int? = null,
+    val conn_curricula_subjects_list: List<ConnCurriculaSubject>? = null
+)
 
 data class MarkList(
     val id: Long?,
@@ -309,8 +341,13 @@ data class MarkList(
     val point3: Double?, 
     @SerializedName("finally") val finalScore: Double?, 
     val total: Double?, 
-    @SerializedName("updated_at") val updated_at: String?
-)
+    @SerializedName("updated_at") val updated_at: String?,
+    val extra: Double? = null,
+    val t1: Double? = null,
+    val t2: Double? = null
+) {
+    fun getExtraTotal(): Double = (extra ?: 0.0) + (t1 ?: 0.0) + (t2 ?: 0.0)
+}
 
 // --- JOURNAL ---
 data class JournalItem(
@@ -323,12 +360,11 @@ data class JournalItem(
 )
 
 // --- DOCS ---
-data class DocIdRequest(val id: Long); data class DocKeyRequest(val key: String)
+data class DocIdRequest(val id: Long)
 data class TranscriptYear(@SerializedName("edu_year") val eduYear: String?, @SerializedName("semesters") val semesters: List<TranscriptSemester>?)
 data class TranscriptSemester(@SerializedName("semester") val semesterName: String?, @SerializedName("subjects") val subjects: List<TranscriptSubject>?)
 data class TranscriptSubject(@SerializedName("subject") val subjectName: String?, @SerializedName("code") val code: String?, @SerializedName("credit") val credit: Double?, @SerializedName("mark_list") val markList: MarkList?, @SerializedName("exam_rule") val examRule: ExamRule?)
 data class ExamRule(@SerializedName("alphabetic") val alphabetic: String?, @SerializedName("digital") val digital: Double?, @SerializedName("control_form") val controlForm: String?, @SerializedName("word_ru") val wordRu: String?)
-data class Verify2FAResponse(@SerializedName("have_role") val haveRole: Boolean?, @SerializedName("have_bot") val haveBot: Boolean?, @SerializedName("have_2fa") val have2fa: Boolean?)
 data class GitHubRelease(@SerializedName("tag_name") val tagName: String, @SerializedName("body") val body: String, @SerializedName("assets") val assets: List<GitHubAsset>)
 data class GitHubAsset(@SerializedName("browser_download_url") val downloadUrl: String, @SerializedName("name") val name: String, @SerializedName("content_type") val contentType: String)
 
@@ -355,69 +391,16 @@ data class PaymentTypeItem(
     val updated_at: String?
 )
 
-// --- CURRICULA MODEL ---
-// Response item for GET api/studentscurricula
-data class CurriculaItem(
-    val id: Int,
-    val workload: Int?,
-    val credit: Int?,
-    val auditorium_load: Int?,
-    @SerializedName("student_indepent_work") val studentIndependentWork: String?,
-    val id_block: Int?,
-    val id_part: Int?,
-    val id_edu_year: Int?,
-    val id_edu_form: Int?,
-    val id_subject: Int?,
-    val id_semester: Int?,
-    val id_speciality: Int?,
-    val is_exam: Boolean?,
-    val is_extra_curricula: Boolean?,
-    val is_kpv: Boolean?,
-    val required: Boolean?,
-    val approval: Boolean?,
-    val name_subject: String?,
-    val name_semester: String?
-)
-
-// --- STUDENT IMAGE MODELS ---
-// Response from GET api/student/image
-data class DocumentTypeInfo(
-    val id: Int?,
-    val name_en: String?,
-    val name_ru: String?,
-    val name_kg: String?,
-    val short_name_en: String?,
-    val short_name_ru: String?,
-    val short_name_kg: String?
-) {
-    fun getName(lang: String): String = when (lang) {
-        "ky" -> name_kg ?: name_ru ?: name_en ?: "-"
-        "en" -> name_en ?: name_ru ?: name_kg ?: "-"
-        else -> name_ru ?: name_kg ?: name_en ?: "-"
-    }
-    fun getShortName(lang: String): String? = when (lang) {
-        "ky" -> short_name_kg ?: short_name_ru ?: short_name_en
-        "en" -> short_name_en ?: short_name_ru ?: short_name_kg
-        else -> short_name_ru ?: short_name_en ?: short_name_kg
-    }
-}
-
-data class StudentImageItem(
-    val id_document_type: Int?,
-    val document_type: DocumentTypeInfo?,
-    val url: String?
-)
-
 // --- INTERFACES ---
 interface OshSuApi {
     @POST("api/login") suspend fun login(@Body request: LoginRequest): LoginResponse
+    @POST("api/users/logout") suspend fun logout(@Header("Authorization") authHeader: String): ResponseBody
     @GET("api/user") suspend fun getUser(): UserResponse
     @GET("api/studentinfo") suspend fun getProfile(): StudentInfoResponse
     @GET("api/control/regulations/eduyear") suspend fun getYears(): List<EduYear>
-    @GET("api/studentPayStatus") suspend fun getPayStatus(): PayStatusResponse
+    @GET("api/studentPayStatus") suspend fun getPayStatusRaw(): ResponseBody
     @GET("api/studentprice") suspend fun getStudentPrice(): List<StudentPriceResponse>
     @GET("api/appupdate") suspend fun getNews(): List<NewsItem>
-    @POST("api/verify2FA") suspend fun verify2FA(): Verify2FAResponse
     @GET("api/ep/schedule/schedulelessontime") suspend fun getLessonTimes(@Query("id_speciality") specId: Int, @Query("id_edu_form") formId: Int, @Query("id_edu_year") yearId: Int): List<LessonTimeResponse>
     @GET("api/studentscheduleitem") suspend fun getSchedule(@Query("id_speciality") specId: Int, @Query("id_edu_form") formId: Int, @Query("id_edu_year") yearId: Int, @Query("id_semester") semId: Int): List<ScheduleWrapper>
     @GET("api/studentsession") suspend fun getSession(@Query("id_semester") semesterId: Int): List<SessionResponse>
@@ -431,23 +414,15 @@ interface OshSuApi {
     @Multipart @POST("api/student/doc/form13") suspend fun uploadPdf(@Part("id") id: RequestBody, @Part("id_student") idStudent: RequestBody, @Part pdf: MultipartBody.Part): ResponseBody
     @POST("api/student/doc/form8link") suspend fun getReferenceLink(@Body req: DocIdRequest): ResponseBody
     @Multipart @POST("api/student/doc/form8") suspend fun uploadReferencePdf(@Part("id") id: RequestBody, @Part("id_student") idStudent: RequestBody, @Part pdf: MultipartBody.Part): ResponseBody
-    @POST("api/open/doc/showlink") suspend fun resolveDocLink(@Body req: DocKeyRequest): ResponseBody
 
-    // --- DEBT & NOTIFICATION ---
-    @GET("api/student/lsDebt") suspend fun getLsDebt(): List<LsDebtItem>
-    @GET("api/studentnotification/notification") suspend fun getNotificationCount(): ResponseBody
-    @GET("api/studentRegisterCheck") suspend fun getRegisterCheck(@Query("id_semester") semesterId: Int): List<String>
-    @GET("api/studentscurricula") suspend fun getCurricula(@Query("id_semester") semesterId: Int): List<CurriculaItem>
-    @GET("api/student/paymenttype") suspend fun getPaymentTypes(): List<PaymentTypeItem>
-    @GET("api/studentAdviser") suspend fun getStudentAdviser(): ResponseBody
-    @GET("api/student/image") suspend fun getStudentImages(@Query("id_student") studentId: Long): List<StudentImageItem>
+    // --- DEBT ---
+    @GET("api/student/lsDebt") suspend fun getLsDebtRaw(): ResponseBody
 
     // --- DICTIONARIES ---
     @GET("api/open/pdscountry") suspend fun getCountries(): List<DictionaryItem>
     @GET("api/open/pdsoblast") suspend fun getOblasts(): List<DictionaryItem>
     @GET("api/open/pdsregion") suspend fun getRegions(): List<DictionaryItem>
     @GET("api/open/pdsnational") suspend fun getNationalities(): List<DictionaryItem>
-    @GET("api/open/pdsschool") suspend fun getSchools(): List<DictionaryItem>
     @GET("api/open/pdsmale") suspend fun getGenders(): List<DictionaryItem>
     @GET("api/control/regulations/period") suspend fun getPeriods(): List<PeriodItem>
 }
@@ -477,7 +452,9 @@ class WindowsInterceptor : Interceptor {
             .header("Accept", "application/json, text/plain, */*")
             .header("Referer", "https://myedu.oshsu.kg/")
             .header("Origin", "https://myedu.oshsu.kg") 
-        if (authToken != null) builder.header("Authorization", "Bearer $authToken")
+        if (authToken != null && chain.request().header("Authorization") == null) {
+            builder.header("Authorization", "Bearer $authToken")
+        }
         return chain.proceed(builder.build())
     }
 }
@@ -585,6 +562,7 @@ object NetworkClient {
     val interceptor = WindowsInterceptor()
     val deepSpy = DeepSpyInterceptor()
     val failover = FailoverInterceptor()
+    private val lenientGson = GsonBuilder().setLenient().create()
     
     val api: OshSuApi = Retrofit.Builder()
         .baseUrl("https://api3.myedu.oshsu.kg/")
@@ -596,8 +574,30 @@ object NetworkClient {
             .connectTimeout(60, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .build())
-        .addConverterFactory(GsonConverterFactory.create(GsonBuilder().setLenient().create()))
+        .addConverterFactory(GsonConverterFactory.create(lenientGson))
         .build().create(OshSuApi::class.java)
+
+    /** Safely fetches pay status, returning null when the API responds with an empty 200 body (e.g. inactive/graduated accounts). */
+    suspend fun getPayStatusSafe(): PayStatusResponse? {
+        val raw = api.getPayStatusRaw().string().trim()
+        if (raw.isEmpty() || raw == "null") return null
+        return lenientGson.fromJson(raw, PayStatusResponse::class.java)
+    }
+
+    /** Safely fetches tuition debts, returning an empty list when the API responds with an empty or header-prefixed body. */
+    suspend fun getLsDebtSafe(): List<LsDebtItem> {
+        val raw = api.getLsDebtRaw().string().trim()
+        if (raw.isEmpty() || raw == "null") return emptyList()
+        val json = if (raw.startsWith("[")) {
+            raw
+        } else {
+            val start = raw.indexOf('[')
+            val end = raw.lastIndexOf(']')
+            if (start >= 0 && end > start) raw.substring(start, end + 1) else return emptyList()
+        }
+        val type = object : com.google.gson.reflect.TypeToken<List<LsDebtItem>>() {}.type
+        return lenientGson.fromJson(json, type) ?: emptyList()
+    }
 
     val githubApi: GitHubApi = Retrofit.Builder().baseUrl("https://api.github.com/")
         .client(OkHttpClient.Builder()

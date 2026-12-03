@@ -1,0 +1,41 @@
+# Gradle & Build outputs
+.gradle/
+build/
+app/build/
+*/build/
+captures/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+bin/
+gen/
+out/
+
+# Local configuration & Secrets
+local.properties
+.env
+.env.*
+!.env.example
+
+# Keystores & Signing files
+*.jks
+*.keystore
+*.keystore.base64
+
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+.cxx/
+.externalNativeBuild/
+.kotlin/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+metadata.json

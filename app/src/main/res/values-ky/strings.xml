@@ -172,6 +172,8 @@
     <string name="contract">Келишим</string>
     <string name="budget">Бюджет</string>
     <string name="active_student">Активдүү студент</string>
+    <string name="status_graduated">ЖОЖду бүтүргөн</string>
+    <string name="inactive_student">Активдүү эмес студент</string>
     <string name="preview_msg">Бул документтин алдын ала көрүнүшү.</string>
     <string name="download_msg">Расмий кол коюлган PDFти алуу үчүн төмөнкү баскычтарды басыңыз.</string>
     <string name="unknown_year">Белгисиз жыл</string>
@@ -412,4 +414,12 @@
     <string name="next_class">Кийинки сабак</string>
 
     <string name="update_repo_path" translatable="false">repos/DelightReza/MyEDU/releases/latest</string>
+
+    <!-- Graduation -->
+    <string name="graduated_badge">Бүтүрүүчү</string>
+    <string name="graduated_congrats_title">Бүтүрүүңүз менен куттуктайбыз!</string>
+    <string name="graduated_congrats_subtitle">Сиз Ош мамлекеттик университетин ийгиликтүү аяктадыңыз. Келечектеги жолуңузга чоң ийгиликтерди каалайбыз!</string>
+    <string name="graduated_date_label">Бүтүргөн күнү</string>
+    <string name="graduated_view_transcript">Транскрипт</string>
+    <string name="graduated_view_grades">Баалар</string>
 </resources>

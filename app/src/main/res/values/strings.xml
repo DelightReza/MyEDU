@@ -343,6 +343,8 @@
     <string name="contract">Contract</string>
     <string name="budget">Budget</string>
     <string name="active_student">Active Student</string>
+    <string name="status_graduated">Graduated</string>
+    <string name="inactive_student">Inactive Student</string>
     <string name="preview_msg">This is a preview of the data used for the document.</string>
     <string name="download_msg">Use the buttons below to generate the official signed PDF.</string>
     <string name="unknown_year">Unknown Year</string>
@@ -423,4 +425,12 @@
     <string name="fmt_id_val">ID: %s</string>
     <string name="fmt_name_id">%1$s (ID: %2$s)</string>
     <string name="journal_offline">Please Connect To Internet</string>
+
+    <!-- Graduation -->
+    <string name="graduated_badge">Graduate</string>
+    <string name="graduated_congrats_title">Congratulations, Graduate!</string>
+    <string name="graduated_congrats_subtitle">You have successfully completed your studies at Osh State University. Wishing you every success in your future endeavors!</string>
+    <string name="graduated_date_label">Graduation Date</string>
+    <string name="graduated_view_transcript">Transcript</string>
+    <string name="graduated_view_grades">Grades</string>
 </resources>

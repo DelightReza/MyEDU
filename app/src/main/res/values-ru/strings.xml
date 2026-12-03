@@ -172,6 +172,8 @@
     <string name="contract">Контракт</string>
     <string name="budget">Бюджет</string>
     <string name="active_student">Активный студент</string>
+    <string name="status_graduated">Окончил ВУЗ</string>
+    <string name="inactive_student">Неактивный студент</string>
     <string name="preview_msg">Это предварительный просмотр данных.</string>
     <string name="download_msg">Используйте кнопки ниже для создания официального PDF.</string>
     <string name="unknown_year">Неизвестный год</string>
@@ -412,4 +414,12 @@
     <string name="next_class">Следующее занятие</string>
 
     <string name="update_repo_path" translatable="false">repos/DelightReza/MyEDU/releases/latest</string>
+
+    <!-- Graduation -->
+    <string name="graduated_badge">Выпускник</string>
+    <string name="graduated_congrats_title">Поздравляем с выпуском!</string>
+    <string name="graduated_congrats_subtitle">Вы успешно окончили Ошский государственный университет. Желаем вам больших успехов в будущем!</string>
+    <string name="graduated_date_label">Дата выпуска</string>
+    <string name="graduated_view_transcript">Транскрипт</string>
+    <string name="graduated_view_grades">Оценки</string>
 </resources>

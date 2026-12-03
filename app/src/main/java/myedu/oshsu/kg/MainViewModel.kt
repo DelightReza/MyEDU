@@ -39,8 +39,8 @@ class MainViewModel : ViewModel() {
     private data class TuitionSnapshot(
         val allTuitionHistoryPayments: List<PaymentDetail>,
         val currentSemesterContractPayments: List<PaymentDetail>,
-        val contractPaid: Double,
-        val contractTotal: Double
+        val contractPaid: Double?,
+        val contractTotal: Double?
     )
 
     var appState by mutableStateOf("STARTUP")
@@ -94,7 +94,24 @@ class MainViewModel : ViewModel() {
     var profileData by mutableStateOf<StudentInfoResponse?>(null)
     var payStatus by mutableStateOf<PayStatusResponse?>(null)
     var newsList by mutableStateOf<List<NewsItem>>(emptyList())
-    var verify2FAStatus by mutableStateOf<Verify2FAResponse?>(null)
+
+    val isActiveStudent: Boolean
+        get() = profileData?.studentMovement?.movement_info?.is_student
+            ?: userData?.is_student
+            ?: true
+
+    val isGraduated: Boolean
+        get() {
+            if (isActiveStudent) return false
+            val movInfo = profileData?.studentMovement?.movement_info
+            val names = listOfNotNull(movInfo?.name_ru, movInfo?.name_en, movInfo?.name_kg)
+            return movInfo?.id == 7 || names.any { n ->
+                n.contains("окончил", ignoreCase = true) ||
+                n.contains("выпуск", ignoreCase = true) ||
+                n.contains("graduat", ignoreCase = true) ||
+                n.contains("бүтүр", ignoreCase = true)
+            }
+        }
 
     // --- TUITION STATE ---
     var showTuitionSheet by mutableStateOf(false)
@@ -243,10 +260,10 @@ class MainViewModel : ViewModel() {
     }
 
     private fun loadDictionaries() {
-        if (areDictionariesLoaded) return
+        if (IdDefinitions.isLoaded) return
         viewModelScope.launch {
             IdDefinitions.loadAll()
-            areDictionariesLoaded = true
+            areDictionariesLoaded = IdDefinitions.isLoaded
         }
     }
 
@@ -272,7 +289,7 @@ class MainViewModel : ViewModel() {
 
     suspend fun getFreshPersonalInfo(retry: Boolean = true): Pair<UserData?, StudentInfoResponse?> = withContext(Dispatchers.IO) {
         IdDefinitions.loadAll()
-        withContext(Dispatchers.Main) { areDictionariesLoaded = true }
+        withContext(Dispatchers.Main) { areDictionariesLoaded = IdDefinitions.isLoaded }
 
         try {
             val u = NetworkClient.api.getUser().user
@@ -386,7 +403,7 @@ class MainViewModel : ViewModel() {
             .filter { isContractTuitionType(it) }
             .flatMap { item ->
                 (item.payment ?: emptyList()).map { payment ->
-                    payment.copy(sourcePaymentTypeId = item.id)
+                    payment.copy(sourcePaymentTypeId = payment.id_payment_type ?: item.id)
                 }
             }
             .sortedByDescending { it.id_semester ?: 0 }
@@ -394,19 +411,19 @@ class MainViewModel : ViewModel() {
             .filter { isTuitionHistoryType(it) }
             .flatMap { item ->
                 (item.payment ?: emptyList()).map { payment ->
-                    payment.copy(sourcePaymentTypeId = item.id)
+                    payment.copy(sourcePaymentTypeId = payment.id_payment_type ?: item.id)
                 }
             }
             .sortedByDescending { it.id_semester ?: 0 }
-        val selectedContractPayments = activeSemester
+        val activeMatches = activeSemester
             ?.takeIf { it > 0 }
             ?.let { semesterId -> contractPayments.filter { it.id_semester == semesterId } }
-            ?: contractPayments
+            .orEmpty()
         return TuitionSnapshot(
             allTuitionHistoryPayments = historyPayments,
-            currentSemesterContractPayments = selectedContractPayments,
-            contractPaid = selectedContractPayments.sumOf { it.paid ?: 0.0 },
-            contractTotal = selectedContractPayments.sumOf { it.total ?: 0.0 }
+            currentSemesterContractPayments = activeMatches,
+            contractPaid = activeMatches.takeIf { it.isNotEmpty() }?.sumOf { it.paid ?: 0.0 },
+            contractTotal = activeMatches.takeIf { it.isNotEmpty() }?.sumOf { it.total ?: 0.0 }
         )
     }
 
@@ -615,7 +632,7 @@ class MainViewModel : ViewModel() {
             userData = p.loadData("user_data", UserData::class.java)
             profileData = p.loadData("profile_data", StudentInfoResponse::class.java)
             payStatus = p.loadData("pay_status", PayStatusResponse::class.java)
-            verify2FAStatus = p.loadData("verify_2fa_status", Verify2FAResponse::class.java)
+            lsDebt = p.loadList("ls_debt")
             newsList = p.loadList("news_list")
             tuitionDetails = p.loadList("tuition_details")
             contractPaidAmount = p.loadData("contract_paid_amount", Double::class.java)
@@ -652,7 +669,7 @@ class MainViewModel : ViewModel() {
                             userData = roomUserData ?: prefs?.loadData("user_data", UserData::class.java)
                             profileData = roomProfileData ?: prefs?.loadData("profile_data", StudentInfoResponse::class.java)
                             payStatus = roomPayStatus ?: prefs?.loadData("pay_status", PayStatusResponse::class.java)
-                            verify2FAStatus = prefs?.loadData("verify_2fa_status", Verify2FAResponse::class.java)
+                            lsDebt = prefs?.loadList("ls_debt") ?: emptyList()
                             tuitionDetails = prefs?.loadList("tuition_details") ?: emptyList()
                             contractPaidAmount = prefs?.loadData("contract_paid_amount", Double::class.java)
                             contractTotalAmount = prefs?.loadData("contract_total_amount", Double::class.java)
@@ -779,15 +796,29 @@ class MainViewModel : ViewModel() {
         val savedE = loginEmail
         val savedP = loginPass
 
+        // Best-effort server-side token revocation with an explicit Authorization header
+        // so switching to a remaining account never races with NetworkClient's active token.
+        val tokenToRevoke = prefs?.getToken()
+        if (!tokenToRevoke.isNullOrBlank()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    NetworkClient.api.logout("Bearer $tokenToRevoke").close()
+                } catch (_: Exception) {}
+            }
+        }
+
         // Remove the current account from AccountManager before clearing prefs
         val activeId = accountManager?.getActiveAccountId()
         if (activeId != null) accountManager?.removeAccount(activeId)
 
         appState = "LOGIN"; currentTab = 0; userData = null; profileData = null; payStatus = null
         newsList = emptyList(); fullSchedule = emptyList(); sessionData = emptyList(); transcriptData = emptyList()
-        verify2FAStatus = null; cachedAvatarUri = null; lsDebt = emptyList()
+        cachedAvatarUri = null; lsDebt = emptyList()
         contractPaidAmount = null; contractTotalAmount = null
-        appContext?.let { File(it.filesDir, "avatar_cache.jpg").delete() }
+        appContext?.let {
+            File(it.filesDir, "avatar_cache.jpg").delete()
+            if (activeId != null) File(it.filesDir, "avatar_cache_$activeId.jpg").delete()
+        }
         prefs?.clearAll(); NetworkClient.cookieJar.clear(); NetworkClient.interceptor.authToken = null
         
         prefs?.saveData("theme_mode_pref", themeMode)
@@ -935,16 +966,17 @@ class MainViewModel : ViewModel() {
                     prefs?.saveData("user_data", user); prefs?.saveData("profile_data", profile)
                 }
                 profile?.avatar?.let { downloadAndCacheAvatar(it) }
-                
-                try {
-                    val v2fa = NetworkClient.api.verify2FA()
-                    withContext(Dispatchers.Main) { verify2FAStatus = v2fa; prefs?.saveData("verify_2fa_status", v2fa) }
-                } catch (e: Exception) {}
+                if (!IdDefinitions.isLoaded) {
+                    try {
+                        IdDefinitions.loadAll()
+                        withContext(Dispatchers.Main) { areDictionariesLoaded = IdDefinitions.isLoaded }
+                    } catch (_: Exception) {}
+                }
                 
                 if (profile != null) {
                     try { val news = NetworkClient.api.getNews(); withContext(Dispatchers.Main) { newsList = news; prefs?.saveList("news_list", news) } } catch (_: Exception) {}
-                    try { val pay = NetworkClient.api.getPayStatus(); withContext(Dispatchers.Main) { payStatus = pay; prefs?.saveData("pay_status", pay) } } catch (_: Exception) {}
-                    try { val debt = NetworkClient.api.getLsDebt(); withContext(Dispatchers.Main) { lsDebt = debt } } catch (_: Exception) {}
+                    try { val pay = NetworkClient.getPayStatusSafe(); withContext(Dispatchers.Main) { payStatus = pay; prefs?.saveData("pay_status", pay) } } catch (_: Exception) {}
+                    try { val debt = NetworkClient.getLsDebtSafe(); withContext(Dispatchers.Main) { lsDebt = debt; prefs?.saveList("ls_debt", debt) } } catch (_: Exception) {}
                     try {
                         val price = NetworkClient.api.getStudentPrice()
                         val snapshot = buildTuitionSnapshot(price, profile.active_semester)
@@ -959,7 +991,18 @@ class MainViewModel : ViewModel() {
                     } catch (e: Exception) {
                         DebugLogger.log("TUITION", "Failed to refresh tuition snapshot: ${e.message}")
                     }
-                    loadScheduleNetwork(profile)
+                    if (isGraduated) {
+                        withContext(Dispatchers.Main) {
+                            fullSchedule = emptyList()
+                            todayClasses = emptyList()
+                            determinedStream = null
+                            determinedGroup = null
+                            if (currentTab == 1) currentTab = 0
+                            prefs?.saveList("schedule_list", emptyList<ScheduleItem>())
+                        }
+                    } else {
+                        loadScheduleNetwork(profile)
+                    }
                     fetchSession(profile)
                 }
                 lastRefreshTime = System.currentTimeMillis()
@@ -1076,7 +1119,11 @@ class MainViewModel : ViewModel() {
         if (semesterId != null) {
             selectedSemesterId = semesterId
         }
-        selectedJournalType = 1 // Reset to Lecture
+        val availableTypes = subject.curricula?.conn_curricula_subjects_list
+            ?.mapNotNull { it.id_subject_type }
+            ?.distinct()
+            .orEmpty()
+        selectedJournalType = availableTypes.firstOrNull() ?: 1
         showJournalSheet = true
         fetchJournal()
     }
@@ -1109,10 +1156,10 @@ class MainViewModel : ViewModel() {
                 val activeSemester = profileData?.active_semester ?: semesterId
                 val currentActiveYear = AcademicYearHelper.getDefaultActiveYearId()
                 val semesterDiff = activeSemester - semesterId
-                val yearOffset = semesterDiff / 2  // 2 semesters per year
-                val eduYearId = currentActiveYear - yearOffset
+                val yearOffset = semesterDiff / 2  // fallback estimate if curricula.id_edu_year is absent
+                val eduYearId = subject.curricula?.id_edu_year ?: (currentActiveYear - yearOffset)
                 
-                DebugLogger.log("JOURNAL", "Fetching journal: curricula=$curriculaId, semester=$semesterId, type=$selectedJournalType, year=$eduYearId (active=$activeSemester, offset=$yearOffset)")
+                DebugLogger.log("JOURNAL", "Fetching journal: curricula=$curriculaId, semester=$semesterId, type=$selectedJournalType, year=$eduYearId (fromCurricula=${subject.curricula?.id_edu_year != null})")
                 
                 val journal = NetworkClient.api.getJournal(
                     idCurricula = curriculaId,

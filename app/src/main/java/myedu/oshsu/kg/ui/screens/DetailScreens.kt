@@ -100,11 +100,15 @@ fun ClassDetailsSheet(vm: MainViewModel, item: ScheduleItem) {
             Spacer(Modifier.height(8.dp))
             ThemedCard(modifier = Modifier.fillMaxWidth(), glassmorphismEnabled = vm.glassmorphismEnabled) {
                 if (subjectGrades != null) {
+                    val extraScore = subjectGrades.marklist?.getExtraTotal()?.takeIf { it > 0.0 }
                     Column { 
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { 
                             ScoreColumn(stringResource(R.string.m1), subjectGrades.marklist?.point1)
                             ScoreColumn(stringResource(R.string.m2), subjectGrades.marklist?.point2)
                             ScoreColumn(stringResource(R.string.exam_short), subjectGrades.marklist?.finalScore)
+                            if (extraScore != null) {
+                                ScoreColumn("+", extraScore)
+                            }
                             ScoreColumn(stringResource(R.string.total_short), subjectGrades.marklist?.total, true) 
                         } 
                     }
@@ -345,7 +349,34 @@ fun ReferenceView(vm: MainViewModel, onClose: () -> Unit) {
                         RefDetailRow(stringResource(R.string.student_id), "${user?.id}"); RefDetailRow(stringResource(R.string.faculty), facultyName); RefDetailRow(stringResource(R.string.speciality), mov?.speciality?.get(lang) ?: "-")
                         RefDetailRow(stringResource(R.string.year_of_study), "$course ($activeSemester ${stringResource(R.string.sem_short)})"); RefDetailRow(stringResource(R.string.edu_form), mov?.edu_form?.get(lang) ?: "-"); RefDetailRow(stringResource(R.string.payment), if (mov?.id_payment_form == 2) stringResource(R.string.contract) else stringResource(R.string.budget))
                         Spacer(Modifier.height(32.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Verified, null, tint = Color(0xFF00FF88), modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("${stringResource(R.string.active_student)} • ${SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())}", style = MaterialTheme.typography.labelMedium, color = Color(0xFF00FF88)) }
+                        val isActiveStudent = vm.isActiveStudent
+                        val rawMovementName = mov?.movement_info?.getName(lang)
+                        val isGraduated = vm.isGraduated
+                        val statusLabel = when {
+                            isActiveStudent -> stringResource(R.string.active_student)
+                            isGraduated -> stringResource(R.string.status_graduated)
+                            isValid(rawMovementName) -> rawMovementName!!
+                            else -> stringResource(R.string.inactive_student)
+                        }
+                        val statusIcon = when {
+                            isActiveStudent -> Icons.Default.Verified
+                            isGraduated -> Icons.Default.School
+                            else -> Icons.Outlined.Info
+                        }
+                        val statusColor = when {
+                            isActiveStudent -> Color(0xFF00FF88)
+                            isGraduated -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(statusIcon, null, tint = statusColor, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "$statusLabel • ${SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date())}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = statusColor
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(24.dp)); Text(stringResource(R.string.preview_msg), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(stringResource(R.string.download_msg), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -280,11 +280,22 @@ fun MainAppStructure(vm: MainViewModel) {
         }
     }
 
+    LaunchedEffect(vm.isGraduated, vm.currentTab) {
+        if (vm.isGraduated && vm.currentTab == 1) {
+            vm.currentTab = 0
+        }
+    }
+
     Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets(0, 0, 0, 0)) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             MyEduPullToRefreshBox(isRefreshing = vm.isRefreshing, onRefresh = { vm.refresh() }) {
                 AnimatedContent(targetState = vm.currentTab, label = "TabContent") { targetTab ->
-                    when(targetTab) { 0 -> HomeScreen(vm); 1 -> ScheduleScreen(vm); 2 -> GradesScreen(vm); 3 -> ProfileScreen(vm) }
+                    when (targetTab) {
+                        0 -> HomeScreen(vm)
+                        1 -> if (vm.isGraduated) HomeScreen(vm) else ScheduleScreen(vm)
+                        2 -> GradesScreen(vm)
+                        3 -> ProfileScreen(vm)
+                    }
                 }
             }
             
@@ -355,7 +366,9 @@ fun FloatingNavBar(vm: MainViewModel) {
     ) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
             FloatingNavItem(vm, 0, Icons.Default.Home, stringResource(R.string.nav_home))
-            FloatingNavItem(vm, 1, Icons.Default.DateRange, stringResource(R.string.nav_schedule))
+            if (!vm.isGraduated) {
+                FloatingNavItem(vm, 1, Icons.Default.DateRange, stringResource(R.string.nav_schedule))
+            }
             FloatingNavItem(vm, 2, Icons.Default.Description, stringResource(R.string.nav_grades))
             FloatingNavItem(vm, 3, Icons.Default.Person, stringResource(R.string.nav_profile))
         }

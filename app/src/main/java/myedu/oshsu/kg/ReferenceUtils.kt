@@ -2,14 +2,17 @@ package myedu.oshsu.kg
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.view.View
 import android.webkit.*
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -110,7 +113,6 @@ class ReferenceJsFetcher(private val context: Context) {
             val stampJsValue = "\"${getStampOrPlaceholder()}\"" 
             linkModule("Signed", "S", "Signed_Fallback", stampJsValue)            
             
-            linkModule("LicenseYear", "L", "LicenseYear_Fallback", "[]")    
             linkModule("SpecialityLincense", "S", "SpecLic_Fallback", "{}") 
             linkModule("DocumentLink", "DEFAULT_OR_NAMED", "DocLink_Fallback", "{}") 
             linkModule("ru", "r", "Ru_Fallback", "{}")                      
@@ -191,9 +193,39 @@ class ReferencePdfGenerator(private val context: Context) {
     suspend fun generatePdf(
         studentInfoJson: String, licenseInfoJson: String, univInfoJson: String, linkId: Long, qrUrl: String, resources: ReferenceResources, bearerToken: String, language: String = "ru", dictionary: Map<String, String> = emptyMap(), logCallback: (String) -> Unit
     ): ByteArray = suspendCancellableCoroutine { continuation ->
-        Handler(Looper.getMainLooper()).post {
+        val mainHandler = Handler(Looper.getMainLooper())
+        val cleanedUp = AtomicBoolean(false)
+        var webViewRef: WebView? = null
+
+        fun destroyWebView() {
+            if (!cleanedUp.compareAndSet(false, true)) return
+            mainHandler.post {
+                val wv = webViewRef
+                webViewRef = null
+                if (wv != null) {
+                    try {
+                        wv.stopLoading()
+                        wv.removeJavascriptInterface("AndroidBridge")
+                        wv.webChromeClient = null
+                        wv.webViewClient = WebViewClient()
+                        wv.loadUrl("about:blank")
+                        wv.destroy()
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+
+        continuation.invokeOnCancellation { destroyWebView() }
+
+        mainHandler.post {
+            if (!continuation.isActive || cleanedUp.get()) return@post
             try {
-                val webView = WebView(context)
+                val webView = WebView(context.applicationContext)
+                webViewRef = webView
+                webView.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+                }
                 webView.settings.javaScriptEnabled = true
                 webView.settings.domStorageEnabled = true
                 val cookieManager = CookieManager.getInstance()
@@ -208,10 +240,18 @@ class ReferencePdfGenerator(private val context: Context) {
                     @JavascriptInterface fun returnPdf(base64: String) {
                         try {
                             val clean = if (base64.contains(",")) base64.split(",")[1] else base64
-                            if (continuation.isActive) continuation.resume(Base64.decode(clean, Base64.DEFAULT))
-                        } catch (e: Exception) { if (continuation.isActive) continuation.resumeWithException(e) }
+                            val bytes = Base64.decode(clean, Base64.DEFAULT)
+                            destroyWebView()
+                            if (continuation.isActive) continuation.resume(bytes)
+                        } catch (e: Exception) {
+                            destroyWebView()
+                            if (continuation.isActive) continuation.resumeWithException(e)
+                        }
                     }
-                    @JavascriptInterface fun returnError(msg: String) { if (continuation.isActive) continuation.resumeWithException(Exception(msg)) }
+                    @JavascriptInterface fun returnError(msg: String) {
+                        destroyWebView()
+                        if (continuation.isActive) continuation.resumeWithException(Exception(msg))
+                    }
                     @JavascriptInterface fun log(msg: String) = logCallback(msg)
                 }, "AndroidBridge")
 
@@ -267,11 +307,38 @@ class ReferencePdfGenerator(private val context: Context) {
                             pdfMake.createPdf(docDef).getBase64(function(b64) { AndroidBridge.returnPdf(b64); });
                         } catch(e) { AndroidBridge.returnError("Logic Error: " + e.message); }
                     }
-                    setTimeout(prepareAndGenerate, 100);
                 </script></body></html>
                 """
+
+                webView.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        if (!cleanedUp.get() && url != "about:blank") {
+                            view?.evaluateJavascript("prepareAndGenerate();", null)
+                        }
+                    }
+
+                    override fun onRenderProcessGone(
+                        view: WebView?,
+                        detail: RenderProcessGoneDetail?
+                    ): Boolean {
+                        val crashed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            detail?.didCrash() == true
+                        } else {
+                            true
+                        }
+                        DebugLogger.log("PDF_WEBVIEW", "Reference WebView renderer gone (didCrash=$crashed)")
+                        destroyWebView()
+                        if (continuation.isActive) {
+                            continuation.resumeWithException(Exception("PDF renderer process terminated. Please try again."))
+                        }
+                        return true
+                    }
+                }
                 webView.loadDataWithBaseURL("https://myedu.oshsu.kg/", html, "text/html", "UTF-8", null)
-            } catch (e: Exception) { if (continuation.isActive) continuation.resumeWithException(e) }
+            } catch (e: Throwable) {
+                destroyWebView()
+                if (continuation.isActive) continuation.resumeWithException(e)
+            }
         }
     }
 }

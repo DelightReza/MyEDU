@@ -9,23 +9,40 @@ object IdDefinitions {
     var oblasts: Map<Int, DictionaryItem> = emptyMap()
     var regions: Map<Int, DictionaryItem> = emptyMap()
     var nationalities: Map<Int, DictionaryItem> = emptyMap()
-    var schools: Map<Int, DictionaryItem> = emptyMap()
     var genders: Map<Int, DictionaryItem> = emptyMap()
     var periods: Map<Int, PeriodItem> = emptyMap()
     
-    var isLoaded = false
+    @Volatile private var areOpenLoaded = false
+    @Volatile private var arePeriodsLoaded = false
+
+    val isLoaded: Boolean
+        get() = areOpenLoaded && arePeriodsLoaded
 
     suspend fun loadAll() = withContext(Dispatchers.IO) {
         if (isLoaded) return@withContext
         try {
-            countries = safeCall { NetworkClient.api.getCountries() }.associateBy { it.id }
-            oblasts = safeCall { NetworkClient.api.getOblasts() }.associateBy { it.id }
-            regions = safeCall { NetworkClient.api.getRegions() }.associateBy { it.id }
-            nationalities = safeCall { NetworkClient.api.getNationalities() }.associateBy { it.id }
-            schools = safeCall { NetworkClient.api.getSchools() }.associateBy { it.id }
-            genders = safeCall { NetworkClient.api.getGenders() }.associateBy { it.id }
-            periods = safeCall { NetworkClient.api.getPeriods() }.associateBy { it.id }
-            isLoaded = true
+            if (!areOpenLoaded) {
+                val c = safeCall { NetworkClient.api.getCountries() }.associateBy { it.id }
+                val o = safeCall { NetworkClient.api.getOblasts() }.associateBy { it.id }
+                val r = safeCall { NetworkClient.api.getRegions() }.associateBy { it.id }
+                val n = safeCall { NetworkClient.api.getNationalities() }.associateBy { it.id }
+                val g = safeCall { NetworkClient.api.getGenders() }.associateBy { it.id }
+                if (c.isNotEmpty()) countries = c
+                if (o.isNotEmpty()) oblasts = o
+                if (r.isNotEmpty()) regions = r
+                if (n.isNotEmpty()) nationalities = n
+                if (g.isNotEmpty()) genders = g
+                if (countries.isNotEmpty() && oblasts.isNotEmpty() && regions.isNotEmpty() && nationalities.isNotEmpty() && genders.isNotEmpty()) {
+                    areOpenLoaded = true
+                }
+            }
+            if (!arePeriodsLoaded && !NetworkClient.interceptor.authToken.isNullOrBlank()) {
+                val p = safeCall { NetworkClient.api.getPeriods() }.associateBy { it.id }
+                if (p.isNotEmpty()) {
+                    periods = p
+                    arePeriodsLoaded = true
+                }
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }

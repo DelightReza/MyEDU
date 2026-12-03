@@ -89,7 +89,7 @@ class BackgroundSyncWorker(appContext: Context, workerParams: WorkerParameters) 
             prefs.getRepository().updateProfileData(profile)
 
             try { val news = NetworkClient.api.getNews(); prefs.saveList("news_list", news); prefs.getRepository().updateNews(news) } catch (_: Exception) {}
-            try { val pay = NetworkClient.api.getPayStatus(); prefs.saveData("pay_status", pay); prefs.getRepository().updatePayStatus(pay) } catch (_: Exception) {}
+            try { NetworkClient.getPayStatusSafe()?.let { pay -> prefs.saveData("pay_status", pay); prefs.getRepository().updatePayStatus(pay) } } catch (_: Exception) {}
 
             try {
                 val oldSession = prefs.loadList<SessionResponse>("session_list")
@@ -156,7 +156,7 @@ class BackgroundSyncWorker(appContext: Context, workerParams: WorkerParameters) 
                 if (userResponse.user != null) mainPrefs.getRepository().updateUserData(userResponse.user)
                 mainPrefs.getRepository().updateProfileData(profile)
                 try { val news = NetworkClient.api.getNews(); mainPrefs.saveList("news_list", news); mainPrefs.getRepository().updateNews(news) } catch (_: Exception) {}
-                try { val pay = NetworkClient.api.getPayStatus(); mainPrefs.saveData("pay_status", pay); mainPrefs.getRepository().updatePayStatus(pay) } catch (_: Exception) {}
+                try { NetworkClient.getPayStatusSafe()?.let { pay -> mainPrefs.saveData("pay_status", pay); mainPrefs.getRepository().updatePayStatus(pay) } } catch (_: Exception) {}
             } else {
                 // Non-active account: persist user + profile to per-account prefs so the
                 // account is available offline when the user switches to it later.

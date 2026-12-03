@@ -147,7 +147,6 @@ class JsResourceFetcher(private val context: Context) {
             linkDynamicModule("PdfFooter4", "()=>({})")
             linkDynamicModule("KeysValue")
             linkDynamicModule("Signed", getStampOrPlaceholder()) // Pass Local Stamp
-            linkDynamicModule("helpers")
             linkDynamicModule("ru")
 
             // 4. Robust Mocking for leftovers

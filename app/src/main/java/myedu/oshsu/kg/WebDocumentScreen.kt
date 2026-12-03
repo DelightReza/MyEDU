@@ -7,12 +7,17 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.view.ViewGroup
 import android.webkit.*
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -23,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -49,10 +55,28 @@ fun WebDocumentScreen(
     // Tracks if we have already redirected from the login page to the target document
     var hasRedirectedToTarget by remember { mutableStateOf(false) }
     var loginScriptInjected by remember { mutableStateOf(false) }
+    var renderCrashCount by remember { mutableStateOf(0) }
+    var rendererFailed by remember { mutableStateOf(false) }
+    var webViewInstance by remember { mutableStateOf<WebView?>(null) }
     
     // State to track the ID of the file being downloaded by this screen
     var lastDownloadId by remember { mutableStateOf<Long>(-1L) }
     val context = LocalContext.current
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewInstance?.let { wv ->
+                webViewInstance = null
+                try {
+                    wv.stopLoading()
+                    wv.webChromeClient = null
+                    wv.webViewClient = WebViewClient()
+                    (wv.parent as? ViewGroup)?.removeView(wv)
+                    wv.destroy()
+                } catch (_: Exception) {}
+            }
+        }
+    }
 
     // --- AUTOMATIC FILE OPENER ---
     DisposableEffect(context) {
@@ -210,102 +234,150 @@ fun WebDocumentScreen(
         }
     ) { padding ->
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
-            AndroidView(factory = { ctx ->
-                WebView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    
-                    val cookieManager = CookieManager.getInstance()
-                    cookieManager.setAcceptCookie(true)
-                    cookieManager.setAcceptThirdPartyCookies(this, true)
-                    
-                    // CRITICAL: Ensure we do NOT inject the old token, forcing a fresh login
-                    cookieManager.removeAllCookies(null)
-                    cookieManager.flush()
-
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = true
-                        databaseEnabled = true
-                        loadWithOverviewMode = true
-                        useWideViewPort = true
-                        builtInZoomControls = true
-                        displayZoomControls = false
-                        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            if (rendererFailed) {
+                Column(
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.error_generic, "WebView renderer stopped"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = {
+                        rendererFailed = false
+                        hasRedirectedToTarget = false
+                        isLoading = true
+                        renderCrashCount = 0
+                    }) {
+                        Text(stringResource(R.string.open))
                     }
-                    
-                    setDownloadListener { downloadUrl, userAgent, _, mimetype, _ ->
-                        try {
-                            DebugLogger.log("WEB_DL", "Downloading: $fileName")
-                            val request = DownloadManager.Request(Uri.parse(downloadUrl))
-                                .setMimeType(mimetype)
-                                .addRequestHeader("cookie", CookieManager.getInstance().getCookie(downloadUrl))
-                                .addRequestHeader("User-Agent", userAgent)
-                                
-                            request.setDescription(ctx.getString(R.string.status_download_desc, title))
-                                .setTitle(fileName)
-                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                            
-                            val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                            lastDownloadId = dm.enqueue(request)
-                            
-                            Toast.makeText(ctx, ctx.getString(R.string.status_downloading, fileName), Toast.LENGTH_LONG).show()
-                        } catch (e: Exception) { 
-                            DebugLogger.log("WEB_ERR", "Download failed: ${e.message}")
-                            Toast.makeText(ctx, ctx.getString(R.string.status_download_failed, e.message), Toast.LENGTH_LONG).show() 
-                        }
-                    }
-                    
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onConsoleMessage(cm: ConsoleMessage): Boolean {
-                            DebugLogger.log("WEB_JS", "${cm.message()} (L${cm.lineNumber()})")
-                            return true
-                        }
-                    }
-                    
-                    webViewClient = object : WebViewClient() { 
-                        override fun onPageStarted(view: WebView?, loadedUrl: String?, favicon: Bitmap?) { 
-                            isLoading = true
-                            DebugLogger.log("WEB", "Loading: $loadedUrl")
-                        }
-                        
-                        override fun onPageFinished(view: WebView?, loadedUrl: String?) { 
-                            isLoading = false
-                            DebugLogger.log("WEB", "Finished: $loadedUrl")
-                            
-                            val safeUrl = loadedUrl ?: ""
-                            val targetPath = url.substringAfter("#") 
-
-                            // 1. If we are already at the target, stop.
-                            if (safeUrl.contains(targetPath, ignoreCase = true)) {
-                                DebugLogger.log("WEB", "Reached target.")
-                                return
-                            }
-
-                            // 2. Login Page Detection (Root)
-                            val isLoginPage = safeUrl.endsWith("/#/") || safeUrl.contains("login") || safeUrl.endsWith(".kg/")
-                            
-                            if (!hasRedirectedToTarget && isLoginPage) {
-                                DebugLogger.log("WEB", "Login page detected. Injecting auto-login...")
-                                view?.evaluateJavascript(autoLoginScript, null)
-                            } 
-                            // 3. Redirect Detection
-                            else if (!hasRedirectedToTarget && (safeUrl.contains("main") || safeUrl.contains("cabinet") || safeUrl.contains("dashboard"))) {
-                                DebugLogger.log("WEB", "Logged in successfully. Redirecting to target: $url")
-                                hasRedirectedToTarget = true
-                                view?.loadUrl(url)
-                            }
-                        } 
-                        
-                        override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                            DebugLogger.log("WEB_ERR", "Code: ${error?.errorCode} Desc: ${error?.description}")
-                        }
-                    }
-                    // Start at root to ensure login happens
-                    loadUrl("https://myedu.oshsu.kg/")
                 }
-            }, modifier = Modifier.fillMaxSize())
-            if (isLoading) CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            } else {
+                key(renderCrashCount) {
+                    AndroidView(factory = { ctx ->
+                        WebView(ctx).apply {
+                            webViewInstance = this
+                            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+                            }
+                            
+                            val cookieManager = CookieManager.getInstance()
+                            cookieManager.setAcceptCookie(true)
+                            cookieManager.setAcceptThirdPartyCookies(this, true)
+                            
+                            // CRITICAL: Ensure we do NOT inject the old token, forcing a fresh login
+                            cookieManager.removeAllCookies(null)
+                            cookieManager.flush()
+
+                            settings.apply {
+                                javaScriptEnabled = true
+                                domStorageEnabled = true
+                                databaseEnabled = true
+                                loadWithOverviewMode = true
+                                useWideViewPort = true
+                                builtInZoomControls = true
+                                displayZoomControls = false
+                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            }
+                            
+                            setDownloadListener { downloadUrl, userAgent, _, mimetype, _ ->
+                                try {
+                                    DebugLogger.log("WEB_DL", "Downloading: $fileName")
+                                    val request = DownloadManager.Request(Uri.parse(downloadUrl))
+                                        .setMimeType(mimetype)
+                                        .addRequestHeader("cookie", CookieManager.getInstance().getCookie(downloadUrl))
+                                        .addRequestHeader("User-Agent", userAgent)
+                                        
+                                    request.setDescription(ctx.getString(R.string.status_download_desc, title))
+                                        .setTitle(fileName)
+                                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                                    
+                                    val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                    lastDownloadId = dm.enqueue(request)
+                                    
+                                    Toast.makeText(ctx, ctx.getString(R.string.status_downloading, fileName), Toast.LENGTH_LONG).show()
+                                } catch (e: Exception) { 
+                                    DebugLogger.log("WEB_ERR", "Download failed: ${e.message}")
+                                    Toast.makeText(ctx, ctx.getString(R.string.status_download_failed, e.message), Toast.LENGTH_LONG).show() 
+                                }
+                            }
+                            
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onConsoleMessage(cm: ConsoleMessage): Boolean {
+                                    DebugLogger.log("WEB_JS", "${cm.message()} (L${cm.lineNumber()})")
+                                    return true
+                                }
+                            }
+                            
+                            webViewClient = object : WebViewClient() { 
+                                override fun onPageStarted(view: WebView?, loadedUrl: String?, favicon: Bitmap?) { 
+                                    isLoading = true
+                                    DebugLogger.log("WEB", "Loading: $loadedUrl")
+                                }
+                                
+                                override fun onPageFinished(view: WebView?, loadedUrl: String?) { 
+                                    isLoading = false
+                                    DebugLogger.log("WEB", "Finished: $loadedUrl")
+                                    
+                                    val safeUrl = loadedUrl ?: ""
+                                    val targetPath = url.substringAfter("#") 
+
+                                    // 1. If we are already at the target, stop.
+                                    if (safeUrl.contains(targetPath, ignoreCase = true)) {
+                                        DebugLogger.log("WEB", "Reached target.")
+                                        return
+                                    }
+
+                                    // 2. Login Page Detection (Root)
+                                    val isLoginPage = safeUrl.endsWith("/#/") || safeUrl.contains("login") || safeUrl.endsWith(".kg/")
+                                    
+                                    if (!hasRedirectedToTarget && isLoginPage) {
+                                        DebugLogger.log("WEB", "Login page detected. Injecting auto-login...")
+                                        view?.evaluateJavascript(autoLoginScript, null)
+                                    } 
+                                    // 3. Redirect Detection
+                                    else if (!hasRedirectedToTarget && (safeUrl.contains("main") || safeUrl.contains("cabinet") || safeUrl.contains("dashboard"))) {
+                                        DebugLogger.log("WEB", "Logged in successfully. Redirecting to target: $url")
+                                        hasRedirectedToTarget = true
+                                        view?.loadUrl(url)
+                                    }
+                                } 
+                                
+                                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                                    DebugLogger.log("WEB_ERR", "Code: ${error?.errorCode} Desc: ${error?.description}")
+                                }
+
+                                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                                    val crashed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) detail?.didCrash() == true else true
+                                    DebugLogger.log("WEB_ERR", "WebView renderer gone (didCrash=$crashed)")
+                                    (view?.parent as? ViewGroup)?.removeView(view)
+                                    try {
+                                        view?.stopLoading()
+                                        view?.destroy()
+                                    } catch (_: Exception) {}
+                                    if (webViewInstance === view) webViewInstance = null
+                                    isLoading = false
+                                    if (renderCrashCount < 2) {
+                                        hasRedirectedToTarget = false
+                                        renderCrashCount++
+                                    } else {
+                                        rendererFailed = true
+                                    }
+                                    return true
+                                }
+                            }
+                            // Start at root to ensure login happens
+                            loadUrl("https://myedu.oshsu.kg/")
+                        }
+                    }, modifier = Modifier.fillMaxSize())
+                }
+                if (isLoading) CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            }
         }
     }
 }
